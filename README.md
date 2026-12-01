@@ -40,6 +40,8 @@ Open a PR's **Files changed** tab. Test files are now hidden. This install does 
 - Hover over a file or folder in the PR file tree and click the green flask with the **+** to add it as a test for that repository. Files match their full path, and folders include every file inside them.
 - Choose which paths to hide on the settings page, with your own regex rules or with Chrome's on-device AI, or exclude repositories you want Quietest to leave alone.
 
+![Quietest's flask-plus button beside changelog.html in a GitHub pull request file tree](docs/add-as-test.png)
+
 ## Settings ⚙️
 
 Click the Quietest icon in the Chrome toolbar. If you do not see it, pin it from the extensions (puzzle) menu. You can also open **Details > Extension options** in `chrome://extensions`.
