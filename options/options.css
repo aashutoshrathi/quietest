@@ -117,11 +117,14 @@ section {
 }
 
 #custom-rules li,
-#custom-rules label {
+#custom-rules label,
+#marked-paths li,
+#marked-paths label {
   align-items: center;
 }
 
-#custom-rules input[type="checkbox"] {
+#custom-rules input[type="checkbox"],
+#marked-paths input[type="checkbox"] {
   margin-top: 0;
 }
 

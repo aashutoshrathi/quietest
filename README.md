@@ -37,6 +37,7 @@ Open a PR's **Files changed** tab. Test files are now hidden. This install does 
 - When Quietest hides files on a PR, its button shows at the bottom right of the page with a badge for the hidden file count. Hover it to see how many files it hid.
 - Click the button to open the view menu and switch between **Show implementation** (hides test files, the default), **Show tests** (hides implementation files so you can review tests on their own), and **Show both** (shows every file).
 - Every new PR starts with test files hidden.
+- Hover over a file or folder in the PR file tree and click **+** to add it as a test. Files match exactly; folders include every file inside them.
 - Choose which paths to hide on the settings page, with your own regex rules or with Chrome's on-device AI, or exclude repositories you want Quietest to leave alone.
 
 ## Settings ⚙️
@@ -44,6 +45,7 @@ Open a PR's **Files changed** tab. Test files are now hidden. This install does 
 Click the Quietest icon in the Chrome toolbar. If you do not see it, pin it from the extensions (puzzle) menu. You can also open **Details > Extension options** in `chrome://extensions`.
 
 - Turn each built-in rule on or off.
+- Manage files and folders added from the PR file tree under **Added as tests**, separately from your regex rules.
 - Add your own rules. A rule is a JavaScript regex, matched against the full file path, ignoring case. For example, `\.stories\.tsx$` or `^docs/`. A regex that is too slow to run safely on GitHub pages is rejected.
 - Type a file path in **Test a path** to see which rule hides it.
 - Add a repository to **Excluded repositories** (`owner/repo` or its GitHub URL) and Quietest leaves its pull requests alone.

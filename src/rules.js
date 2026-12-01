@@ -46,16 +46,43 @@ function isValidCustomRule(rule) {
   return typeof rule?.pattern === "string" && rule.pattern.length <= MAX_PATTERN_LENGTH;
 }
 
+function isValidMarkedPath(entry) {
+  return (
+    typeof entry?.id === "string" &&
+    entry.id.length > 0 &&
+    typeof entry.path === "string" &&
+    entry.path.length > 0 &&
+    entry.path.length <= MAX_PATH_LENGTH &&
+    entry.path.replace(/\/+$/, "").length > 0 &&
+    typeof entry.directory === "boolean"
+  );
+}
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function markedPathRule(entry) {
+  const path = entry.path.replace(/\/+$/, "");
+  return {
+    ...entry,
+    label: `your added ${entry.directory ? "folder" : "file"} "${path}"`,
+    pattern: entry.directory ? `^${escapeRegex(path)}(?:/|$)` : `^${escapeRegex(path)}$`,
+    flags: CUSTOM_RULE_FLAGS,
+  };
+}
+
 function normalizeRepo(input) {
   const match = input.trim().match(REPO_INPUT);
   return match ? `${match[1]}/${match[2]}`.toLowerCase() : null;
 }
 
 async function loadSettings() {
-  const stored = await chrome.storage.sync.get(["disabledRuleIds", "customRules", "excludedRepos"]);
+  const stored = await chrome.storage.sync.get(["disabledRuleIds", "customRules", "markedPaths", "excludedRepos"]);
   return {
     disabledRuleIds: Array.isArray(stored.disabledRuleIds) ? stored.disabledRuleIds : [],
     customRules: Array.isArray(stored.customRules) ? stored.customRules.filter(isValidCustomRule) : [],
+    markedPaths: Array.isArray(stored.markedPaths) ? stored.markedPaths.filter(isValidMarkedPath) : [],
     excludedRepos: Array.isArray(stored.excludedRepos) ? stored.excludedRepos.filter((repo) => typeof repo === "string") : [],
   };
 }
@@ -70,10 +97,11 @@ function compileRule(rule) {
 
 function activeRules(settings) {
   const builtIn = BUILT_IN_RULES.filter((rule) => !settings.disabledRuleIds.includes(rule.id));
+  const marked = (settings.markedPaths ?? []).filter((entry) => entry.enabled).map(markedPathRule);
   const custom = settings.customRules
     .filter((rule) => rule.enabled)
     .map((rule) => ({ ...rule, flags: CUSTOM_RULE_FLAGS }));
-  return [...builtIn, ...custom].map(compileRule).filter(Boolean);
+  return [...builtIn, ...marked, ...custom].map(compileRule).filter(Boolean);
 }
 
 function matchingRule(path, rules) {

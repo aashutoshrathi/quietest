@@ -1,5 +1,6 @@
 const builtInList = document.getElementById("built-in-rules");
 const customList = document.getElementById("custom-rules");
+const markedList = document.getElementById("marked-paths");
 const addForm = document.getElementById("add-rule");
 const patternInput = document.getElementById("new-pattern");
 const addError = document.getElementById("add-error");
@@ -173,6 +174,25 @@ function render() {
     ),
   );
   customList.hidden = settings.customRules.length === 0;
+
+  markedList.replaceChildren(
+    ...settings.markedPaths.map((entry) =>
+      ruleItem({
+        enabled: entry.enabled,
+        pattern: entry.directory ? `${entry.path.replace(/\/+$/, "")}/` : entry.path,
+        onToggle: (enabled) => {
+          const markedPaths = settings.markedPaths.map((other) =>
+            other.id === entry.id ? { ...other, enabled } : other,
+          );
+          save({ ...settings, markedPaths });
+        },
+        onDelete: () => {
+          save({ ...settings, markedPaths: settings.markedPaths.filter((other) => other.id !== entry.id) });
+        },
+      }),
+    ),
+  );
+  markedList.hidden = settings.markedPaths.length === 0;
 
   excludedList.replaceChildren(...settings.excludedRepos.map(repoItem));
   excludedList.hidden = settings.excludedRepos.length === 0;

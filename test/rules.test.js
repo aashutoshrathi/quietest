@@ -15,7 +15,7 @@ const { BUILT_IN_RULES, activeRules, matchingRule, normalizeRepo } = load(
   "BUILT_IN_RULES, activeRules, matchingRule, normalizeRepo",
 );
 
-const defaults = { disabledRuleIds: [], customRules: [] };
+const defaults = { disabledRuleIds: [], customRules: [], markedPaths: [] };
 const isHidden = (file, settings) => Boolean(matchingRule(file, activeRules(settings)));
 
 const DIRS = ["", "src/", "Tests/", "src/__tests__/", "e2e/", "fixtures/", "testdata/", "lib/mocks/", "spec/models/", "src/specs.d/", "contest/", "latest/"];
@@ -64,6 +64,25 @@ test("applies enabled custom rules, ignoring case", () => {
   assert.equal(isHidden("docs/intro.md", settings), false);
 });
 
+test("matches files and folders added from a pull request", () => {
+  const settings = {
+    ...defaults,
+    markedPaths: [
+      { id: "file", path: "src/Button.[old].tsx", directory: false, enabled: true },
+      { id: "folder", path: "src/legacy", directory: true, enabled: true },
+      { id: "disabled", path: "docs", directory: true, enabled: false },
+    ],
+  };
+  assert.equal(isHidden("src/Button.[old].tsx", settings), true);
+  assert.equal(isHidden("SRC/BUTTON.[OLD].TSX", settings), true);
+  assert.equal(isHidden("src/Button.[old].tsx.map", settings), false);
+  assert.equal(isHidden("other/src/Button.[old].tsx", settings), false);
+  assert.equal(isHidden("src/legacy", settings), true);
+  assert.equal(isHidden("src/legacy/api.ts", settings), true);
+  assert.equal(isHidden("src/legacy-other/api.ts", settings), false);
+  assert.equal(isHidden("docs/intro.md", settings), false);
+});
+
 test("skips invalid stored regexes instead of failing", () => {
   const settings = {
     disabledRuleIds: [],
@@ -81,6 +100,7 @@ test("loads broken stored settings as empty", async () => {
   const stored = {
     disabledRuleIds: "test-files",
     customRules: [{ id: "a", pattern: "x".repeat(301), enabled: true }, { id: "b", enabled: true }, null, { id: "c", pattern: "^docs/", enabled: true }],
+    markedPaths: [{ id: "a", path: "", directory: false }, { id: "b", path: "src", directory: "yes" }, null, { id: "c", path: "src/legacy", directory: true, enabled: true }],
     excludedRepos: ["owner/repo", null, 7],
   };
   const chrome = { storage: { sync: { get: async () => stored } } };
@@ -88,6 +108,7 @@ test("loads broken stored settings as empty", async () => {
   const settings = await loadSettings();
   assert.equal(settings.disabledRuleIds.length, 0);
   assert.deepEqual(settings.customRules.map((rule) => rule.id), ["c"]);
+  assert.deepEqual(settings.markedPaths.map((entry) => entry.id), ["c"]);
   assert.deepEqual([...settings.excludedRepos], ["owner/repo"]);
 });
 
