@@ -57,8 +57,38 @@ main {
 header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 32px;
+}
+
+.options-page-link {
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.options-page-link:hover,
+.options-page-link:focus-visible {
+  background: var(--panel);
+  text-decoration: underline;
+}
+
+.changelog section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.changelog ul {
+  padding-left: 20px;
+}
+
+.changelog li + li {
+  margin-top: 6px;
 }
 
 h1 {
@@ -330,7 +360,8 @@ input:not([type]) {
   }
 }
 
-#test-path {
+#test-path,
+#test-repo {
   margin: 12px 0 8px;
 }
 

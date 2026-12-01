@@ -5,6 +5,7 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
 }
 
 .quietest-path-action {
+  --quietest-path-accent: var(--fgColor-success, #1a7f37);
   flex: 0 0 auto;
   align-self: center;
   display: grid;
@@ -49,12 +50,12 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
 
 .quietest-path-action:hover,
 .quietest-path-action:focus-visible {
-  background: var(--control-transparent-bgColor-hover, rgba(208, 215, 222, 0.32));
+  background: color-mix(in srgb, var(--quietest-path-accent) 13%, var(--bgColor-default, #ffffff));
   color: var(--fgColor-default, #1f2328);
 }
 
 .quietest-path-action:focus-visible {
-  outline: 2px solid var(--focus-outlineColor, #0969da);
+  outline: 2px solid var(--quietest-path-accent);
   outline-offset: -2px;
 }
 
@@ -72,6 +73,11 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.quietest-path-action .quietest-path-action__accent {
+  stroke: var(--quietest-path-accent);
+  stroke-width: 2.25;
 }
 
 @media (hover: none) {

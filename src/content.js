@@ -1,6 +1,6 @@
 const TEST_ATTR = "data-quietest-test";
 const IMPL_ATTR = "data-quietest-impl";
-const REVIEW_PATH = /^(\/[^/]+\/[^/]+\/pull\/\d+)\/(files|changes|commits\/)/;
+const REVIEW_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)\/(?:files|changes|commits\/)/;
 const DIFF_HREF = /#diff-([0-9a-f]{64})$/;
 const TOGGLE_ID = "quietest-toggle";
 const MODES = [
@@ -15,10 +15,10 @@ const hiddenByPath = new Map();
 let reviewKey = null;
 let scanQueued = false;
 let scanGeneration = 0;
-let hideRules = null;
+let settings = null;
+let rulesRepo = null;
+let hideRules = [];
 let markedPaths = [];
-let excludedRepos = [];
-let markedPathSave = Promise.resolve();
 let counts = { test: 0, implementation: 0 };
 
 async function sha256Hex(text) {
@@ -26,21 +26,22 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function syncReviewKey() {
-  const match = location.pathname.match(REVIEW_PATH);
-  const key = match ? match[1] : null;
+function syncReviewKey(key) {
   if (key !== reviewKey) {
     reviewKey = key;
     hashByPath.clear();
     hiddenByPath.clear();
     setMode(DEFAULT_MODE);
   }
-  return key;
 }
 
-function isExcludedRepo() {
-  const repo = location.pathname.split("/").slice(1, 3).join("/").toLowerCase();
-  return excludedRepos.includes(repo);
+function syncRepoRules(repo) {
+  if (repo !== rulesRepo) {
+    rulesRepo = repo;
+    hideRules = activeRules(settings, repo);
+    markedPaths = markedPathsForRepo(settings.markedPaths, repo);
+    hiddenByPath.clear();
+  }
 }
 
 function currentMode() {
@@ -92,30 +93,10 @@ function treeItemPath(item) {
 }
 
 function isMarkedPath(path, directory) {
-  return markedPaths.some(
-    (entry) => entry.enabled && entry.path.replace(/\/+$/, "") === path && entry.directory === directory,
-  );
+  return markedPaths.some((entry) => entry.enabled && matchesMarkedPath(entry, path, directory));
 }
 
-function saveMarkedPath(path, directory) {
-  const save = markedPathSave.catch(() => {}).then(async () => {
-    const settings = await loadSettings();
-    const existing = settings.markedPaths.find(
-      (entry) => entry.path.replace(/\/+$/, "") === path && entry.directory === directory,
-    );
-    if (existing?.enabled) {
-      return;
-    }
-    const next = existing
-      ? settings.markedPaths.map((entry) => (entry.id === existing.id ? { ...entry, enabled: true } : entry))
-      : [...settings.markedPaths, { id: crypto.randomUUID(), path, directory, enabled: true }];
-    await chrome.storage.sync.set({ markedPaths: next });
-  });
-  markedPathSave = save;
-  return save;
-}
-
-function addPathActions() {
+function addPathActions(repo) {
   for (const item of document.querySelectorAll('[role="treeitem"]')) {
     const details = treeItemPath(item);
     if (!details) {
@@ -126,11 +107,12 @@ function addPathActions() {
       (button) => button.closest('[role="treeitem"]') === item,
     );
     if (existing) {
-      if (existing.dataset.quietestPath === path && existing.dataset.quietestDirectory === String(directory)) {
+      if (
+        existing.dataset.quietestRepo === repo &&
+        existing.dataset.quietestPath === path &&
+        existing.dataset.quietestDirectory === String(directory)
+      ) {
         existing.hidden = isMarkedPath(path, directory);
-        if (!existing.hidden) {
-          existing.disabled = false;
-        }
         continue;
       }
       existing.remove();
@@ -151,25 +133,33 @@ function addPathActions() {
     button.type = "button";
     button.className = "quietest-path-action";
     button.dataset.quietestPathAction = "";
+    button.dataset.quietestRepo = repo;
     button.dataset.quietestPath = path;
     button.dataset.quietestDirectory = String(directory);
     button.setAttribute("aria-label", `Add ${path} as a test`);
-    button.title = directory ? `Add ${path}/ and every file inside it as tests` : `Add ${path} as a test`;
+    button.title = directory
+      ? `Add ${path}/ and every file inside it as tests in ${repo}`
+      : `Add ${path} as a test in ${repo}`;
     button.innerHTML = `
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
         <path d="M8 3h6M9 3v6l-5.2 9.1A2 2 0 0 0 5.5 21h9a2 2 0 0 0 1.7-2.9L12 9V3"/>
-        <path d="M18 3v6M15 6h6"/>
+        <path class="quietest-path-action__accent" d="M18 3v6M15 6h6M7.5 16h5"/>
       </svg>`;
     button.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
+      const review = location.pathname.match(REVIEW_PATH);
+      if (!review || normalizeRepo(review[2]) !== repo) {
+        return;
+      }
       button.disabled = true;
       try {
-        await saveMarkedPath(path, directory);
+        await updateMarkedPaths("add", { id: crypto.randomUUID(), repo, path, directory, enabled: true });
         button.hidden = true;
       } catch (error) {
-        button.disabled = false;
         button.title = `Could not add ${path} as a test: ${error.message}`;
+      } finally {
+        button.disabled = false;
       }
     });
     row.append(button);
@@ -413,28 +403,29 @@ function markFiles(paths, elementsFor, treeItems) {
 
 async function scan() {
   scanQueued = false;
+  const generation = ++scanGeneration;
   if (!chrome.runtime?.id) {
     stopAfterExtensionUpdate();
     return;
   }
-  if (!hideRules) {
+  if (!settings) {
     return;
   }
-  if (!syncReviewKey()) {
+  const pathname = location.pathname;
+  const review = pathname.match(REVIEW_PATH);
+  const repo = review ? normalizeRepo(review[2]) : null;
+  syncReviewKey(review?.[1] ?? null);
+  if (!repo || settings.excludedRepos.includes(repo)) {
     clearPage();
     return;
   }
-  if (isExcludedRepo()) {
-    clearPage();
-    return;
-  }
-  addPathActions();
-  const generation = ++scanGeneration;
+  syncRepoRules(repo);
+  addPathActions(repo);
   const paths = candidatePaths(diffLinks());
   const unhashedPaths = paths.filter((path) => !hashByPath.has(path));
   if (unhashedPaths.length > 0) {
     const hashes = await Promise.all(unhashedPaths.map(sha256Hex));
-    if (generation !== scanGeneration) {
+    if (generation !== scanGeneration || location.pathname !== pathname) {
       return;
     }
     unhashedPaths.forEach((path, index) => hashByPath.set(path, hashes[index]));
@@ -462,11 +453,8 @@ function queueScan() {
 }
 
 async function refreshRules() {
-  const settings = await loadSettings();
-  hideRules = activeRules(settings);
-  markedPaths = settings.markedPaths;
-  excludedRepos = settings.excludedRepos;
-  hiddenByPath.clear();
+  settings = await loadSettings();
+  rulesRepo = null;
   scanGeneration += 1;
   queueScan();
 }
