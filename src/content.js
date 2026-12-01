@@ -2,7 +2,7 @@ const TEST_ATTR = "data-quietest-test";
 const IMPL_ATTR = "data-quietest-impl";
 const MUTED_ATTR = "data-quietest-muted";
 const FORMATTING_ATTR = "data-quietest-formatting-only";
-const REVIEW_PATH = /^(\/[^/]+\/[^/]+\/pull\/\d+)\/(files|changes|commits\/)/;
+const REVIEW_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)\/(?:files|changes|commits\/)/;
 const DIFF_HREF = /#diff-([0-9a-f]{64})$/;
 const TOGGLE_ID = "quietest-toggle";
 const TRUE_DIFF_ID = "quietest-truediff";
@@ -19,8 +19,10 @@ const hiddenByPath = new Map();
 let reviewKey = null;
 let scanQueued = false;
 let scanGeneration = 0;
-let hideRules = null;
-let excludedRepos = [];
+let settings = null;
+let rulesRepo = null;
+let hideRules = [];
+let markedPaths = [];
 let counts = { test: 0, implementation: 0 };
 let diffCache = null;
 let muteFormatting = false;
@@ -33,9 +35,7 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function syncReviewKey() {
-  const match = location.pathname.match(REVIEW_PATH);
-  const key = match ? match[1] : null;
+function syncReviewKey(key) {
   if (key !== reviewKey) {
     reviewKey = key;
     hashByPath.clear();
@@ -46,12 +46,15 @@ function syncReviewKey() {
     muteData = null;
     setMode(DEFAULT_MODE);
   }
-  return key;
 }
 
-function isExcludedRepo() {
-  const repo = location.pathname.split("/").slice(1, 3).join("/").toLowerCase();
-  return excludedRepos.includes(repo);
+function syncRepoRules(repo) {
+  if (repo !== rulesRepo) {
+    rulesRepo = repo;
+    hideRules = activeRules(settings, repo);
+    markedPaths = markedPathsForRepo(settings.markedPaths, repo);
+    hiddenByPath.clear();
+  }
 }
 
 function currentMode() {
@@ -66,6 +69,114 @@ function diffLinks() {
   return [...document.querySelectorAll('a[href*="#diff-"]')]
     .map((link) => ({ link, hash: link.getAttribute("href").match(DIFF_HREF)?.[1] }))
     .filter(({ hash }) => hash);
+}
+
+function ownTreeElement(item, selector) {
+  return [...item.querySelectorAll(selector)].find((element) => element.closest('[role="treeitem"]') === item);
+}
+
+function ownDiffLink(item) {
+  const link = ownTreeElement(item, 'a[href*="#diff-"]');
+  return link && DIFF_HREF.test(link.getAttribute("href")) ? link : null;
+}
+
+function treeItemPath(item) {
+  const link = ownDiffLink(item);
+  const directory = item.dataset.treeEntryType === "directory" || (!link && item.dataset.treeEntryType !== "file");
+  const id = item.id.startsWith("file-tree-item-diff-") ? "" : item.id;
+  const parentItem = item.parentElement?.closest('[role="treeitem"]');
+  const parent = parentItem ? treeItemPath(parentItem) : null;
+  let path = id;
+  if (!directory) {
+    const fullPath = ownTreeElement(item, "[data-filterable-item-text]")?.textContent.trim();
+    const linkPath = link?.textContent.replace(/[‎‏]/g, "").trim();
+    path = fullPath || id || linkPath || "";
+    if (!fullPath && !id && parent && linkPath && !linkPath.startsWith(`${parent.path}/`)) {
+      path = `${parent.path}/${linkPath}`;
+    }
+  } else if (!path) {
+    const label = ownTreeElement(item, ".ActionList-item-label")?.textContent.trim();
+    path = label ? `${parent ? `${parent.path}/` : ""}${label}` : "";
+  }
+  path = path.replace(/\/+$/, "");
+  if (!path || path.length > MAX_PATH_LENGTH) {
+    return null;
+  }
+  return { path, directory };
+}
+
+function isMarkedPath(path, directory) {
+  return markedPaths.some((entry) => entry.enabled && matchesMarkedPath(entry, path, directory));
+}
+
+function addPathActions(repo) {
+  for (const item of document.querySelectorAll('[role="treeitem"]')) {
+    const details = treeItemPath(item);
+    if (!details) {
+      continue;
+    }
+    const { path, directory } = details;
+    const existing = [...item.querySelectorAll("[data-quietest-path-action]")].find(
+      (button) => button.closest('[role="treeitem"]') === item,
+    );
+    if (existing) {
+      if (
+        existing.dataset.quietestRepo === repo &&
+        existing.dataset.quietestPath === path &&
+        existing.dataset.quietestDirectory === String(directory)
+      ) {
+        existing.hidden = isMarkedPath(path, directory);
+        continue;
+      }
+      existing.remove();
+    }
+    if (isMarkedPath(path, directory)) {
+      continue;
+    }
+    const actionListContent = item.querySelector(":scope > .ActionList-content");
+    const row =
+      item.querySelector(":scope > .PRIVATE_TreeView-item-container") ??
+      (actionListContent ? item : item.querySelector(":scope > div"));
+    if (!row) {
+      continue;
+    }
+    row.classList.add("quietest-path-action-container");
+    row.classList.toggle("quietest-path-action-container--overlay", row === item);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quietest-path-action";
+    button.dataset.quietestPathAction = "";
+    button.dataset.quietestRepo = repo;
+    button.dataset.quietestPath = path;
+    button.dataset.quietestDirectory = String(directory);
+    button.setAttribute("aria-label", `Add ${path} as a test`);
+    button.title = directory
+      ? `Add ${path}/ and every file inside it as tests in ${repo}`
+      : `Add ${path} as a test in ${repo}`;
+    button.innerHTML = `
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <path d="M8 3h6M9 3v6l-5.2 9.1A2 2 0 0 0 5.5 21h9a2 2 0 0 0 1.7-2.9L12 9V3"/>
+        <path class="quietest-path-action__accent" d="M18 3v6M15 6h6M7.5 16h5"/>
+      </svg>`;
+    button.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const review = location.pathname.match(REVIEW_PATH);
+      if (!review || normalizeRepo(review[2]) !== repo) {
+        return;
+      }
+      button.disabled = true;
+      try {
+        await updateMarkedPaths("add", { id: crypto.randomUUID(), repo, path, directory, enabled: true });
+        button.hidden = true;
+      } catch (error) {
+        button.title = `Could not add ${path} as a test: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+    row.append(button);
+  }
 }
 
 function candidatePaths(links) {
@@ -752,6 +863,9 @@ function clearPage() {
   applyMarks(IMPL_ATTR, new Set());
   clearMutes();
   closeTrueDiff();
+  for (const button of document.querySelectorAll("[data-quietest-path-action]")) {
+    button.remove();
+  }
   document.getElementById(TOGGLE_ID)?.remove();
 }
 
@@ -778,29 +892,29 @@ function markFiles(paths, elementsFor, treeItems) {
 
 async function scan() {
   scanQueued = false;
+  const generation = ++scanGeneration;
   if (!chrome.runtime?.id) {
     stopAfterExtensionUpdate();
     return;
   }
-  if (!hideRules) {
+  if (!settings) {
     return;
   }
-  if (!syncReviewKey()) {
-    closeTrueDiff();
-    clearMutes();
-    document.getElementById(TOGGLE_ID)?.remove();
-    return;
-  }
-  if (isExcludedRepo()) {
+  const pathname = location.pathname;
+  const review = pathname.match(REVIEW_PATH);
+  const repo = review ? normalizeRepo(review[2]) : null;
+  syncReviewKey(review?.[1] ?? null);
+  if (!repo || settings.excludedRepos.includes(repo)) {
     clearPage();
     return;
   }
-  const generation = ++scanGeneration;
+  syncRepoRules(repo);
+  addPathActions(repo);
   const paths = candidatePaths(diffLinks());
   const unhashedPaths = paths.filter((path) => !hashByPath.has(path));
   if (unhashedPaths.length > 0) {
     const hashes = await Promise.all(unhashedPaths.map(sha256Hex));
-    if (generation !== scanGeneration) {
+    if (generation !== scanGeneration || location.pathname !== pathname) {
       return;
     }
     unhashedPaths.forEach((path, index) => hashByPath.set(path, hashes[index]));
@@ -832,10 +946,12 @@ function queueScan() {
 }
 
 async function refreshRules() {
-  const settings = await loadSettings();
-  const stored = await chrome.storage.sync.get("trueDiffIntroSeen");
-  hideRules = activeRules(settings);
-  excludedRepos = settings.excludedRepos;
+  const [loaded, stored] = await Promise.all([
+    loadSettings(),
+    chrome.storage.sync.get("trueDiffIntroSeen"),
+  ]);
+  settings = loaded;
+  rulesRepo = null;
   muteDefault = settings.muteFormattingByDefault;
   introSeen = stored.trueDiffIntroSeen === true;
   hiddenByPath.clear();

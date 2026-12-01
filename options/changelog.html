@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quietest changelog</title>
+    <link rel="stylesheet" href="options.css">
+  </head>
+  <body>
+    <main class="changelog">
+      <header>
+        <img src="../icons/icon.svg" width="44" height="44" alt="">
+        <div>
+          <h1>Quietest changelog</h1>
+        </div>
+        <a class="options-page-link" href="options.html">Settings</a>
+      </header>
+
+      <section>
+        <h2>v0.2.0</h2>
+        <ul>
+          <li><strong>Open true diff</strong> in the Quietest menu shows a side-by-side diff that compares tokens, so reindenting or rewrapping code no longer hides the real edits.</li>
+          <li><strong>Mute formatting changes</strong> greys lines that only moved whitespace or line breaks in GitHub’s own diff, and labels files whose whole change is formatting.</li>
+          <li>Turn on <strong>Mute formatting changes on every PR</strong> in Settings to start each pull request muted.</li>
+          <li><code>npm run build</code> now copies the extension into <code>dist/</code>, which Chrome can load as an unpacked extension.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>v0.1.3</h2>
+        <ul>
+          <li>Mark a file or folder as a test with the green flask button in a pull request’s file tree. The rule applies to pull requests in that repository.</li>
+          <li>Manage these rules under <strong>Added as tests</strong> in Settings, or enter a repository in <strong>Test a path</strong> to check which rule matches.</li>
+          <li>Find release notes under <strong>Changelog</strong> in Settings.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>v0.1.2</h2>
+        <ul>
+          <li>Exclude repositories from Quietest by entering their name or GitHub URL in Settings.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>v0.1.1</h2>
+        <ul>
+          <li>Switch between implementation files, tests, and all files from the Quietest menu on a pull request.</li>
+          <li>Removed empty space left by hidden files in GitHub’s new diff view.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>v0.1.0</h2>
+        <p>Initial release with automatic hiding of tests, mocks, and fixtures on GitHub pull requests.</p>
+      </section>
+    </main>
+  </body>
+</html>

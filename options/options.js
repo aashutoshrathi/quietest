@@ -1,9 +1,12 @@
 const builtInList = document.getElementById("built-in-rules");
 const customList = document.getElementById("custom-rules");
+const markedList = document.getElementById("marked-paths");
+const unscopedPathsHint = document.getElementById("unscoped-paths-hint");
 const addForm = document.getElementById("add-rule");
 const patternInput = document.getElementById("new-pattern");
 const addError = document.getElementById("add-error");
 const testInput = document.getElementById("test-path");
+const testRepoInput = document.getElementById("test-repo");
 const testResult = document.getElementById("test-result");
 const resetButton = document.getElementById("reset");
 const saveError = document.getElementById("save-error");
@@ -48,20 +51,31 @@ function ruleDetails(id, title, example, code) {
   return details;
 }
 
-function ruleItem({ id, enabled, title, example, pattern, onToggle, onDelete }) {
+function ruleItem({ id, enabled, title, example, pattern, scope, onToggle, onDelete }) {
   const item = document.createElement("li");
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
   checkbox.checked = enabled;
-  checkbox.setAttribute("aria-label", title ?? pattern);
-  checkbox.addEventListener("change", () => onToggle(checkbox.checked));
+  checkbox.disabled = !onToggle;
+  checkbox.setAttribute("aria-label", title ?? (scope ? `${pattern} · ${scope}` : pattern));
+  checkbox.addEventListener("change", () => onToggle?.(checkbox.checked));
   const code = document.createElement("code");
   code.textContent = pattern;
   if (title) {
     item.append(checkbox, ruleDetails(id, title, example, code));
   } else {
     const label = document.createElement("label");
-    label.append(checkbox, code);
+    label.append(checkbox);
+    if (scope) {
+      const text = document.createElement("span");
+      text.className = "rule-text";
+      const small = document.createElement("small");
+      small.textContent = scope;
+      text.append(code, small);
+      label.append(text);
+    } else {
+      label.append(code);
+    }
     item.append(label);
   }
   if (onDelete) {
@@ -84,24 +98,33 @@ function repoItem(repo) {
   remove.className = "secondary small";
   remove.textContent = "Remove";
   remove.addEventListener("click", () => {
-    save({ ...settings, excludedRepos: settings.excludedRepos.filter((other) => other !== repo) });
+    save({ excludedRepos: settings.excludedRepos.filter((other) => other !== repo) });
   });
   item.append(code, remove);
   return item;
 }
 
-async function save(next) {
-  const previous = settings;
-  settings = next;
+async function save(changes) {
   try {
-    await chrome.storage.sync.set(next);
+    await chrome.storage.sync.set(changes);
+    settings = { ...settings, ...changes };
     saveError.hidden = true;
   } catch (error) {
-    settings = previous;
     saveError.textContent = `Could not save your change: ${error.message}`;
     saveError.hidden = false;
   }
   render();
+}
+
+async function saveMarkedPath(action, entry) {
+  try {
+    await updateMarkedPaths(action, entry);
+    saveError.hidden = true;
+  } catch (error) {
+    saveError.textContent = `Could not save your change: ${error.message}`;
+    saveError.hidden = false;
+    render();
+  }
 }
 
 function isRegexFastEnough(pattern) {
@@ -131,7 +154,19 @@ function renderTestResult() {
     testResult.textContent = "";
     return;
   }
-  const rule = matchingRule(path, activeRules(settings));
+  const repoInput = testRepoInput.value.trim();
+  const repo = normalizeRepo(repoInput);
+  if (repoInput && !repo) {
+    testResult.dataset.hidden = "true";
+    testResult.textContent = "Enter a repository as owner/repo, or paste its GitHub URL.";
+    return;
+  }
+  if (settings.excludedRepos.includes(repo)) {
+    testResult.dataset.hidden = "false";
+    testResult.textContent = `Shown. ${repo} is excluded.`;
+    return;
+  }
+  const rule = matchingRule(path, activeRules(settings, repo));
   testResult.dataset.hidden = String(Boolean(rule));
   if (!rule) {
     testResult.textContent = "Shown. No enabled rule matches this path.";
@@ -152,7 +187,7 @@ function render() {
         pattern: rule.pattern,
         onToggle: (enabled) => {
           const others = settings.disabledRuleIds.filter((id) => id !== rule.id);
-          save({ ...settings, disabledRuleIds: enabled ? others : [...others, rule.id] });
+          save({ disabledRuleIds: enabled ? others : [...others, rule.id] });
         },
       }),
     ),
@@ -165,15 +200,29 @@ function render() {
         pattern: rule.pattern,
         onToggle: (enabled) => {
           const customRules = settings.customRules.map((other) => (other.id === rule.id ? { ...other, enabled } : other));
-          save({ ...settings, customRules });
+          save({ customRules });
         },
         onDelete: () => {
-          save({ ...settings, customRules: settings.customRules.filter((other) => other.id !== rule.id) });
+          save({ customRules: settings.customRules.filter((other) => other.id !== rule.id) });
         },
       }),
     ),
   );
   customList.hidden = settings.customRules.length === 0;
+
+  markedList.replaceChildren(
+    ...settings.markedPaths.map((entry) =>
+      ruleItem({
+        enabled: Boolean(entry.repo && entry.enabled),
+        pattern: entry.directory ? `${entry.path.replace(/\/+$/, "")}/` : entry.path,
+        scope: entry.repo ?? "Repository missing",
+        onToggle: entry.repo ? (enabled) => saveMarkedPath("toggle", { id: entry.id, enabled }) : undefined,
+        onDelete: () => saveMarkedPath("delete", { id: entry.id }),
+      }),
+    ),
+  );
+  markedList.hidden = settings.markedPaths.length === 0;
+  unscopedPathsHint.hidden = !settings.markedPaths.some((entry) => !entry.repo);
 
   excludedList.replaceChildren(...settings.excludedRepos.map(repoItem));
   excludedList.hidden = settings.excludedRepos.length === 0;
@@ -211,7 +260,7 @@ addForm.addEventListener("submit", async (event) => {
   addError.hidden = true;
   aiStatus.textContent = "";
   patternInput.value = "";
-  save({ ...settings, customRules: [...settings.customRules, { id: crypto.randomUUID(), pattern, enabled: true }] });
+  save({ customRules: [...settings.customRules, { id: crypto.randomUUID(), pattern, enabled: true }] });
 });
 
 patternInput.addEventListener("input", () => {
@@ -233,7 +282,7 @@ addRepoForm.addEventListener("submit", (event) => {
   if (settings.excludedRepos.includes(repo)) {
     return;
   }
-  save({ ...settings, excludedRepos: [...settings.excludedRepos, repo] });
+  save({ excludedRepos: [...settings.excludedRepos, repo] });
 });
 
 repoInput.addEventListener("input", () => {
@@ -245,9 +294,10 @@ muteByDefaultInput.addEventListener("change", () => {
 });
 
 testInput.addEventListener("input", renderTestResult);
+testRepoInput.addEventListener("input", renderTestResult);
 
 resetButton.addEventListener("click", () => {
-  save({ ...settings, disabledRuleIds: [] });
+  save({ disabledRuleIds: [] });
 });
 
 const aiForm = document.getElementById("ai-form");
@@ -412,4 +462,11 @@ setUpAi();
 loadSettings().then((loaded) => {
   settings = loaded;
   render();
+});
+
+chrome.storage.onChanged.addListener(({ markedPaths }, area) => {
+  if (settings && area === "sync" && markedPaths) {
+    settings.markedPaths = Array.isArray(markedPaths.newValue) ? markedPaths.newValue.filter(isValidMarkedPath) : [];
+    render();
+  }
 });

@@ -4,6 +4,88 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
   display: none !important;
 }
 
+.quietest-path-action {
+  --quietest-path-accent: var(--fgColor-success, #1a7f37);
+  flex: 0 0 auto;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fgColor-muted, #59636e);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s, background 0.12s;
+}
+
+.quietest-path-action-container:hover > .quietest-path-action,
+.quietest-path-action:focus-visible {
+  opacity: 1;
+}
+
+.quietest-path-action-container--overlay {
+  position: relative;
+}
+
+.quietest-path-action-container--overlay > .quietest-path-action {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  background: var(--bgColor-default, #ffffff);
+}
+
+@media (hover: hover) {
+  .quietest-path-action-container--overlay:not(:has(> .ActionList-content:hover))
+    > .quietest-path-action:not(:hover):not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+.quietest-path-action:hover,
+.quietest-path-action:focus-visible {
+  background: color-mix(in srgb, var(--quietest-path-accent) 13%, var(--bgColor-default, #ffffff));
+  color: var(--fgColor-default, #1f2328);
+}
+
+.quietest-path-action:focus-visible {
+  outline: 2px solid var(--quietest-path-accent);
+  outline-offset: -2px;
+}
+
+.quietest-path-action:disabled {
+  cursor: progress;
+}
+
+.quietest-path-action[hidden] {
+  display: none;
+}
+
+.quietest-path-action svg * {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.quietest-path-action .quietest-path-action__accent {
+  stroke: var(--quietest-path-accent);
+  stroke-width: 2.25;
+}
+
+@media (hover: none) {
+  .quietest-path-action {
+    opacity: 1;
+  }
+}
+
 #quietest-toggle {
   position: fixed;
   right: 24px;

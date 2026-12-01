@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Quietest settings</title>
     <link rel="stylesheet" href="options.css">
   </head>
@@ -13,6 +14,7 @@
           <h1>Quietest</h1>
           <p>Files whose path matches an enabled rule are hidden on pull request diffs.</p>
         </div>
+        <a class="options-page-link" href="changelog.html">Changelog</a>
       </header>
 
       <p id="save-error" class="error save-error" hidden></p>
@@ -54,6 +56,13 @@
         </div>
       </section>
 
+      <section data-testid="quietest-marked-paths">
+        <h2>Added as tests</h2>
+        <p class="hint">Use the + button beside a file or folder in a pull request's file tree. Each entry applies only to that repository. Folders include every file inside them.</p>
+        <p id="unscoped-paths-hint" class="hint" hidden>Older entries without a repository are inactive. To use one again, add it from a pull request in the repository where it belongs.</p>
+        <ul id="marked-paths" class="rules"></ul>
+      </section>
+
       <section data-testid="quietest-built-in-rules">
         <div class="section-header">
           <h2>Built-in rules</h2>
@@ -85,6 +94,8 @@
 
       <section data-testid="quietest-path-tester">
         <h2>Test a path</h2>
+        <input id="test-repo" placeholder="owner/repo or a GitHub URL (optional)" spellcheck="false" autocomplete="off" aria-label="Repository to test (optional)" aria-describedby="test-repo-hint">
+        <p id="test-repo-hint" class="hint">Enter a repository to test its added paths and exclusion status.</p>
         <input id="test-path" placeholder="src/components/Button.test.tsx" spellcheck="false" autocomplete="off" aria-label="File path to test">
         <p id="test-result" class="hint"></p>
       </section>

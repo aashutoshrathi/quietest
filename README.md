@@ -37,8 +37,11 @@ Open a PR's **Files changed** tab. Test files are now hidden. This install does 
 - On a PR's diff, Quietest's button shows at the bottom right of the page with a badge for the hidden file count. Hover it to see how many files it hid.
 - Click the button to open the view menu and switch between **Show implementation** (hides test files, the default), **Show tests** (hides implementation files so you can review tests on their own), and **Show both** (shows every file).
 - Every new PR starts with test files hidden.
+- Hover over a file or folder in the PR file tree and click the green flask with the **+** to add it as a test for that repository. Files match their full path, and folders include every file inside them.
 - Click **Open true diff** in the menu to see the PR as a structural, [difftastic](https://github.com/Wilfred/difftastic)-style diff. See [True diff](#true-diff-).
 - Choose which paths to hide on the settings page, with your own regex rules or with Chrome's on-device AI, or exclude repositories you want Quietest to leave alone.
+
+![Quietest's flask-plus button beside changelog.html in a GitHub pull request file tree](docs/add-as-test.png)
 
 ## True diff 🔍
 
@@ -64,8 +67,10 @@ The true diff works on the diff GitHub serves, so it compares the changed hunks,
 Click the Quietest icon in the Chrome toolbar. If you do not see it, pin it from the extensions (puzzle) menu. You can also open **Details > Extension options** in `chrome://extensions`.
 
 - Turn each built-in rule on or off.
+- Manage files and folders added from the PR file tree under **Added as tests**, separately from your regex rules.
 - Add your own rules. A rule is a JavaScript regex, matched against the full file path, ignoring case. For example, `\.stories\.tsx$` or `^docs/`. A regex that is too slow to run safely on GitHub pages is rejected.
-- Type a file path in **Test a path** to see which rule hides it.
+- Type a file path in **Test a path** to see which rule hides it. Enter a repository to include its added paths and check its exclusion status.
+- Open **Changelog** for release notes.
 - Add a repository to **Excluded repositories** (`owner/repo` or its GitHub URL) and Quietest leaves its pull requests alone.
 - Describe files in plain English, like "database migrations", in **Write a rule with AI** and click the arrow. Chrome's on-device AI (Gemini Nano) writes the regex for you to review. Nothing you type leaves your computer. The first use downloads the model. If your Chrome or computer cannot run it, the page says why and links to [Chrome's requirements](https://developer.chrome.com/docs/ai/get-started).
 
