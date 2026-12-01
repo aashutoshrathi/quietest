@@ -937,6 +937,9 @@ function newUiMutedTargets(anchors) {
       continue;
     }
     const row = cell.closest("tr");
+    if (!row) {
+      continue;
+    }
     if (row.querySelectorAll('[data-diff-cell="text"]').length === 1) {
       targets.add(row);
     } else {
@@ -957,11 +960,16 @@ function classicMutedTargets(anchors) {
       continue;
     }
     const row = cell.closest("tr");
+    if (!row) {
+      continue;
+    }
     if (row.querySelectorAll(".blob-code").length === 1) {
       targets.add(row);
     } else {
       targets.add(cell);
-      targets.add(cell.nextElementSibling);
+      if (cell.nextElementSibling) {
+        targets.add(cell.nextElementSibling);
+      }
     }
   }
   return targets;
@@ -995,6 +1003,10 @@ function clearReviewPage() {
   clearMutes();
   closeTrueDiff();
   for (const button of document.querySelectorAll("[data-quietest-path-action]")) {
+    button.parentElement?.classList.remove(
+      "quietest-path-action-container",
+      "quietest-path-action-container--overlay",
+    );
     button.remove();
   }
   document.getElementById(TOGGLE_ID)?.remove();

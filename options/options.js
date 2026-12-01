@@ -290,7 +290,7 @@ repoInput.addEventListener("input", () => {
 });
 
 muteByDefaultInput.addEventListener("change", () => {
-  save({ ...settings, muteFormattingByDefault: muteByDefaultInput.checked });
+  save({ muteFormattingByDefault: muteByDefaultInput.checked });
 });
 
 testInput.addEventListener("input", renderTestResult);
@@ -464,9 +464,17 @@ loadSettings().then((loaded) => {
   render();
 });
 
-chrome.storage.onChanged.addListener(({ markedPaths }, area) => {
-  if (settings && area === "sync" && markedPaths) {
+chrome.storage.onChanged.addListener(({ markedPaths, muteFormattingByDefault }, area) => {
+  if (!settings || area !== "sync") {
+    return;
+  }
+  if (markedPaths) {
     settings.markedPaths = Array.isArray(markedPaths.newValue) ? markedPaths.newValue.filter(isValidMarkedPath) : [];
+  }
+  if (muteFormattingByDefault) {
+    settings.muteFormattingByDefault = muteFormattingByDefault.newValue === true;
+  }
+  if (markedPaths || muteFormattingByDefault) {
     render();
   }
 });
