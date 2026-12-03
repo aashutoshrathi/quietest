@@ -34,6 +34,7 @@ Open a PR's **Files changed** tab. Test files are now hidden. This install does 
 
 - Hides test files, mocks, fixtures, and snapshots in a PR's diff and in its file tree. Folders that hold only hidden files are hidden too.
 - Works on a PR's **Files changed** tab and on individual commit diffs inside a PR.
+- On any PR tab, strikes through the **Files changed** count and shows how many files remain after filtering, even before you open the diff. Hover over the new count for the hidden total. Quietest fetches the PR's diff in the background with your GitHub session; if it cannot get a complete file list, GitHub's count stays as it is.
 - On a PR's diff, Quietest's button shows at the bottom right of the page with a badge for the hidden file count. Hover it to see how many files it hid.
 - Click the button to open the view menu and switch between **Show implementation** (hides test files, the default), **Show tests** (hides implementation files so you can review tests on their own), and **Show both** (shows every file).
 - Every new PR starts with test files hidden.
