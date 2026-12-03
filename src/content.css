@@ -4,6 +4,35 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
   display: none !important;
 }
 
+.quietest-file-count--original {
+  color: var(--fgColor-muted, #59636e);
+  text-decoration: line-through;
+}
+
+.quietest-file-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 2em;
+  background: var(--bgColor-success-muted, #dafbe1);
+  color: var(--fgColor-success, #1a7f37);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+}
+
+.quietest-file-count__description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .quietest-path-action {
   --quietest-path-accent: var(--fgColor-success, #1a7f37);
   flex: 0 0 auto;

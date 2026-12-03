@@ -2,6 +2,7 @@ const TEST_ATTR = "data-quietest-test";
 const IMPL_ATTR = "data-quietest-impl";
 const MUTED_ATTR = "data-quietest-muted";
 const FORMATTING_ATTR = "data-quietest-formatting-only";
+const PR_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)(?:\/|$)/;
 const REVIEW_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)\/(?:files|changes|commits\/)/;
 const DIFF_HREF = /#diff-([0-9a-f]{64})$/;
 const TOGGLE_ID = "quietest-toggle";
@@ -25,6 +26,8 @@ let hideRules = [];
 let markedPaths = [];
 let counts = { test: 0, implementation: 0 };
 let diffCache = null;
+let prFileData = null;
+const fileCountBadges = new Map();
 let muteFormatting = false;
 let muteDefault;
 let muteData = null;
@@ -42,6 +45,8 @@ function syncReviewKey(key) {
     hiddenByPath.clear();
     closeTrueDiff();
     diffCache = null;
+    prFileData = null;
+    clearFileCounts();
     muteFormatting = muteDefault;
     muteData = null;
     setMode(DEFAULT_MODE);
@@ -353,8 +358,9 @@ function createToggle() {
       setMode(item.dataset.mode);
       setMenuOpen(root, false);
       renderToggle();
+      renderFileCounts();
       if (document.getElementById(TRUE_DIFF_ID)) {
-        openTrueDiff({ reuse: true });
+        openTrueDiff();
       }
       root.querySelector(".quietest-toggle__button").focus();
     });
@@ -435,6 +441,131 @@ function fetchDiff(url) {
       }
     });
   });
+}
+
+async function loadDiff(url) {
+  if (diffCache?.url === url) {
+    return diffCache.promise;
+  }
+  const cached = { url, promise: fetchDiff(url) };
+  diffCache = cached;
+  try {
+    return await cached.promise;
+  } catch (error) {
+    if (diffCache === cached) {
+      diffCache = null;
+    }
+    throw error;
+  }
+}
+
+function clearFileCounts(keep = new Set()) {
+  for (const [counter, record] of fileCountBadges) {
+    if (keep.has(counter)) {
+      continue;
+    }
+    counter.classList.remove("quietest-file-count--original");
+    if (record.ariaHidden === null) {
+      record.container.removeAttribute("aria-hidden");
+    } else {
+      record.container.setAttribute("aria-hidden", record.ariaHidden);
+    }
+    record.badge.remove();
+    fileCountBadges.delete(counter);
+  }
+}
+
+function prFileCounters(key) {
+  const links = document.querySelectorAll(
+    ["files", "changes"].flatMap((tab) => [
+      `a[href="${key}/${tab}"]`,
+      `a[href="https://github.com${key}/${tab}"]`,
+    ]).join(","),
+  );
+  return [...links].flatMap((link) => {
+    const counter = link.querySelector('.Counter, [data-component="CounterLabel"]');
+    const text = counter?.textContent.trim();
+    if (!text || !/^\d[\d,\s]*$/.test(text)) {
+      return [];
+    }
+    const total = Number(text.replace(/[,\s]/g, ""));
+    return Number.isSafeInteger(total) ? [{ counter, total }] : [];
+  });
+}
+
+async function loadPrFileData(key, total) {
+  if (prFileData?.key === key && prFileData.total === total) {
+    return;
+  }
+  // A changed native count means GitHub has a newer diff, even on the same PR.
+  if (prFileData?.key === key) {
+    diffCache = null;
+  }
+  const pending = { key, total };
+  prFileData = pending;
+  try {
+    const text = await loadDiff(`https://github.com${key}.diff`);
+    const paths = parseUnifiedDiff(text).map((file) => (file.status === "deleted" ? file.oldPath : file.newPath));
+    // Truncated or unsupported diffs must never produce a misleading reduced count.
+    if (
+      prFileData === pending && reviewKey === key && paths.length === total &&
+      paths.every((path) => path && path.length <= MAX_PATH_LENGTH)
+    ) {
+      pending.paths = paths;
+    }
+  } catch {
+    // Keep GitHub's count when the diff is unavailable (including the size limit).
+  }
+  if (prFileData === pending && reviewKey === key) {
+    queueScan();
+  }
+}
+
+function renderFileCounts() {
+  if (!reviewKey) {
+    clearFileCounts();
+    return;
+  }
+  const counters = prFileCounters(reviewKey);
+  if (counters.length > 0) {
+    loadPrFileData(reviewKey, counters[0].total);
+  }
+  const paths = prFileData?.paths;
+  const hides = MODES.find((mode) => mode.id === currentMode())?.hides;
+  const hidden = paths && hides ? paths.filter((path) => isHiddenPath(path) === (hides === "test")).length : 0;
+  const keep = new Set();
+  for (const { counter, total } of counters) {
+    if (!hidden || prFileData.total !== total) {
+      continue;
+    }
+    keep.add(counter);
+    let record = fileCountBadges.get(counter);
+    if (!record) {
+      const container = counter.closest('[data-component="counter"]') ?? counter;
+      const badge = el("span", "quietest-file-count");
+      const number = el("span");
+      number.setAttribute("aria-hidden", "true");
+      const description = el("span", "quietest-file-count__description");
+      badge.append(number, description);
+      record = { container, badge, number, description, ariaHidden: container.getAttribute("aria-hidden") };
+      fileCountBadges.set(counter, record);
+    }
+    counter.classList.add("quietest-file-count--original");
+    record.container.setAttribute("aria-hidden", "true");
+    if (record.badge.previousElementSibling !== record.container) {
+      record.container.after(record.badge);
+    }
+    const visible = String(total - hidden);
+    const description = `${plural(total - hidden, "file")} to review, ${pluralFiles(hidden, hides)} hidden by Quietest (${total} total)`;
+    if (record.number.textContent !== visible) {
+      record.number.textContent = visible;
+    }
+    if (record.description.textContent !== description) {
+      record.description.textContent = description;
+      record.badge.title = description;
+    }
+  }
+  clearFileCounts(keep);
 }
 
 function isTestFile(file) {
@@ -612,7 +743,7 @@ function createTrueDiffPanel() {
   return panel;
 }
 
-async function openTrueDiff({ reuse = false } = {}) {
+async function openTrueDiff() {
   closeTrueDiff();
   const url = diffUrlFor(location.pathname);
   if (!url) {
@@ -628,8 +759,7 @@ async function openTrueDiff({ reuse = false } = {}) {
 
   let text;
   try {
-    text = reuse && diffCache?.url === url ? diffCache.text : await fetchDiff(url);
-    diffCache = { url, text };
+    text = await loadDiff(url);
   } catch (error) {
     summary.textContent = `Could not load this diff from GitHub: ${error.message}`;
     return;
@@ -747,8 +877,7 @@ function renderIntro(root) {
 }
 
 async function computeMuteData(url) {
-  const text = diffCache?.url === url ? diffCache.text : await fetchDiff(url);
-  diffCache = { url, text };
+  const text = await loadDiff(url);
   const files = parseUnifiedDiff(text);
   const hashes = await Promise.all(
     files.map((file) => sha256Hex(file.status === "deleted" ? file.oldPath : file.newPath)),
@@ -790,7 +919,9 @@ async function loadMuteData(url) {
     return;
   }
   muteData = result && diffUrlFor(location.pathname) === url ? result : null;
-  renderToggle();
+  if (REVIEW_PATH.test(location.pathname)) {
+    renderToggle();
+  }
   queueScan();
 }
 
@@ -858,7 +989,7 @@ function applyMutes() {
   applyMarks(FORMATTING_ATTR, formattingOnlyLabels(muteData.formattingOnlyHashes));
 }
 
-function clearPage() {
+function clearReviewPage() {
   applyMarks(TEST_ATTR, new Set());
   applyMarks(IMPL_ATTR, new Set());
   clearMutes();
@@ -867,6 +998,11 @@ function clearPage() {
     button.remove();
   }
   document.getElementById(TOGGLE_ID)?.remove();
+}
+
+function clearPage() {
+  clearReviewPage();
+  clearFileCounts();
 }
 
 function stopAfterExtensionUpdate() {
@@ -901,14 +1037,20 @@ async function scan() {
     return;
   }
   const pathname = location.pathname;
+  const pull = pathname.match(PR_PATH);
   const review = pathname.match(REVIEW_PATH);
-  const repo = review ? normalizeRepo(review[2]) : null;
-  syncReviewKey(review?.[1] ?? null);
+  const repo = pull ? normalizeRepo(pull[2]) : null;
+  syncReviewKey(pull?.[1] ?? null);
   if (!repo || settings.excludedRepos.includes(repo)) {
     clearPage();
     return;
   }
   syncRepoRules(repo);
+  renderFileCounts();
+  if (!review) {
+    clearReviewPage();
+    return;
+  }
   addPathActions(repo);
   const paths = candidatePaths(diffLinks());
   const unhashedPaths = paths.filter((path) => !hashByPath.has(path));
