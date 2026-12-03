@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quietest",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "description": "Hides test files on GitHub pull requests and shows a true, formatting-aware diff",
   "icons": {
     "16": "icons/16.png",
