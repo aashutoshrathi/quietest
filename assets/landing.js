@@ -26,19 +26,18 @@ for (const button of viewButtons) {
 
     implementationCode.hidden = view === "tests";
     testsCode.hidden = view === "implementation";
-    document.querySelector(".demo-body").scrollTop = 0;
     fileCount.textContent = visibleCount;
     hiddenSummary.hidden = view === "both";
 
     if (view === "implementation") {
       addedCount.textContent = "+42";
       removedCount.textContent = "−18";
-      hiddenSummary.textContent = "✓ 4 test & mock files muted";
+      hiddenSummary.textContent = "4 test and mock files hidden";
       demoStatus.textContent = "Showing 2 implementation files. 4 test and mock files hidden.";
     } else if (view === "tests") {
       addedCount.textContent = "+382";
       removedCount.textContent = "−0";
-      hiddenSummary.textContent = "✓ 2 implementation files muted";
+      hiddenSummary.textContent = "2 implementation files hidden";
       demoStatus.textContent = "Showing 4 test and mock files. 2 implementation files hidden.";
     } else {
       addedCount.textContent = "+424";
@@ -47,6 +46,8 @@ for (const button of viewButtons) {
     }
   });
 }
+
+document.querySelector(".demo-controls").hidden = false;
 
 function revealInstallGuide() {
   if (window.location.hash === "#manual-install") {
@@ -69,10 +70,10 @@ const copyStatus = document.getElementById("copy-status");
 copyAddress.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(document.getElementById("extensions-address").textContent);
-    copyAddress.textContent = "Copied!";
     copyStatus.textContent = "Address copied. Paste it into a new tab.";
   } catch {
-    copyAddress.textContent = "Copy address";
     copyStatus.textContent = "Select and copy chrome://extensions/ above.";
   }
 });
+
+copyAddress.hidden = false;
