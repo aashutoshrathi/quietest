@@ -1,8 +1,13 @@
 const TEST_ATTR = "data-quietest-test";
 const IMPL_ATTR = "data-quietest-impl";
+const MUTED_ATTR = "data-quietest-muted";
+const FORMATTING_ATTR = "data-quietest-formatting-only";
+const PR_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)(?:\/|$)/;
 const REVIEW_PATH = /^(\/([^/]+\/[^/]+)\/pull\/\d+)\/(?:files|changes|commits\/)/;
 const DIFF_HREF = /#diff-([0-9a-f]{64})$/;
 const TOGGLE_ID = "quietest-toggle";
+const TRUE_DIFF_ID = "quietest-truediff";
+const LAZY_ROWS = 600;
 const MODES = [
   { id: "implementation", label: "Show implementation", hides: "test" },
   { id: "tests", label: "Show tests", hides: "implementation" },
@@ -20,6 +25,13 @@ let rulesRepo = null;
 let hideRules = [];
 let markedPaths = [];
 let counts = { test: 0, implementation: 0 };
+let diffCache = null;
+let prFileData = null;
+const fileCountBadges = new Map();
+let muteFormatting = false;
+let muteDefault;
+let muteData = null;
+let introSeen;
 
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -31,6 +43,12 @@ function syncReviewKey(key) {
     reviewKey = key;
     hashByPath.clear();
     hiddenByPath.clear();
+    closeTrueDiff();
+    diffCache = null;
+    prFileData = null;
+    clearFileCounts();
+    muteFormatting = muteDefault;
+    muteData = null;
     setMode(DEFAULT_MODE);
   }
 }
@@ -285,6 +303,17 @@ function createToggle() {
           <span class="quietest-toggle__hint"></span>
         </button>`,
       ).join("")}
+      <div class="quietest-toggle__separator" role="separator"></div>
+      <button type="button" role="menuitem" class="quietest-toggle__item quietest-toggle__action" data-action="true-diff">
+        <span class="quietest-toggle__check" aria-hidden="true">&#x2260;</span>
+        <span class="quietest-toggle__label">Open true diff</span>
+        <span class="quietest-toggle__hint">Mutes formatting-only changes</span>
+      </button>
+      <button type="button" role="menuitemcheckbox" class="quietest-toggle__item" data-action="mute-formatting" aria-checked="false">
+        <span class="quietest-toggle__check" aria-hidden="true"></span>
+        <span class="quietest-toggle__label">Mute formatting changes</span>
+        <span class="quietest-toggle__hint"></span>
+      </button>
     </div>
     <button type="button" class="quietest-toggle__button" data-testid="quietest-toggle" aria-haspopup="menu" aria-expanded="false">
       <svg class="quietest-toggle__quiet" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -317,11 +346,22 @@ function createToggle() {
   root.querySelector(".quietest-toggle__button").addEventListener("click", () => {
     setMenuOpen(root, !root.classList.contains("quietest-toggle--open"));
   });
-  for (const item of root.querySelectorAll(".quietest-toggle__item")) {
+  root.querySelector('[data-action="true-diff"]').addEventListener("click", () => {
+    setMenuOpen(root, false);
+    openTrueDiff();
+  });
+  root.querySelector('[data-action="mute-formatting"]').addEventListener("click", () => {
+    setMuteFormatting(!muteFormatting);
+  });
+  for (const item of root.querySelectorAll(".quietest-toggle__item[data-mode]")) {
     item.addEventListener("click", () => {
       setMode(item.dataset.mode);
       setMenuOpen(root, false);
       renderToggle();
+      renderFileCounts();
+      if (document.getElementById(TRUE_DIFF_ID)) {
+        openTrueDiff();
+      }
       root.querySelector(".quietest-toggle__button").focus();
     });
   }
@@ -331,7 +371,10 @@ function createToggle() {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && root.classList.contains("quietest-toggle--open")) {
+    if (event.key === "Escape" && document.getElementById(TRUE_DIFF_ID)) {
+      closeTrueDiff();
+      root.querySelector(".quietest-toggle__button").focus();
+    } else if (event.key === "Escape" && root.classList.contains("quietest-toggle--open")) {
       setMenuOpen(root, false);
       root.querySelector(".quietest-toggle__button").focus();
     }
@@ -344,7 +387,6 @@ function renderToggle() {
   const root = document.getElementById(TOGGLE_ID) ?? createToggle();
   const mode = currentMode();
   const hidden = hiddenCount(mode);
-  root.hidden = counts.test === 0 && mode !== "tests";
   root.dataset.mode = mode;
 
   const button = root.querySelector(".quietest-toggle__button");
@@ -360,7 +402,7 @@ function renderToggle() {
     badge.textContent = badgeText;
   }
 
-  for (const item of root.querySelectorAll(".quietest-toggle__item")) {
+  for (const item of root.querySelectorAll(".quietest-toggle__item[data-mode]")) {
     const entry = MODES.find((candidate) => candidate.id === item.dataset.mode);
     item.setAttribute("aria-checked", String(entry.id === mode));
     const hint = entry.hides ? `Hides ${pluralFiles(counts[entry.hides], entry.hides)}` : "Hides nothing";
@@ -369,15 +411,610 @@ function renderToggle() {
       hintEl.textContent = hint;
     }
   }
+
+  renderMuteItem(root);
+  renderIntro(root);
 }
 
-function clearPage() {
+// ---- True diff viewer ----
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function fetchDiff(url) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type: "quietest:fetch-diff", url }, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+      } else if (!response?.ok) {
+        reject(new Error(response?.error || "Could not load the diff"));
+      } else {
+        resolve(response.text);
+      }
+    });
+  });
+}
+
+async function loadDiff(url) {
+  if (diffCache?.url === url) {
+    return diffCache.promise;
+  }
+  const cached = { url, promise: fetchDiff(url) };
+  diffCache = cached;
+  try {
+    return await cached.promise;
+  } catch (error) {
+    if (diffCache === cached) {
+      diffCache = null;
+    }
+    throw error;
+  }
+}
+
+function clearFileCounts(keep = new Set()) {
+  for (const [counter, record] of fileCountBadges) {
+    if (keep.has(counter)) {
+      continue;
+    }
+    counter.classList.remove("quietest-file-count--original");
+    if (record.ariaHidden === null) {
+      record.container.removeAttribute("aria-hidden");
+    } else {
+      record.container.setAttribute("aria-hidden", record.ariaHidden);
+    }
+    record.badge.remove();
+    fileCountBadges.delete(counter);
+  }
+}
+
+function prFileCounters(key) {
+  const links = document.querySelectorAll(
+    ["files", "changes"].flatMap((tab) => [
+      `a[href="${key}/${tab}"]`,
+      `a[href="https://github.com${key}/${tab}"]`,
+    ]).join(","),
+  );
+  return [...links].flatMap((link) => {
+    const counter = link.querySelector('.Counter, [data-component="CounterLabel"]');
+    const text = counter?.textContent.trim();
+    if (!text || !/^\d[\d,\s]*$/.test(text)) {
+      return [];
+    }
+    const total = Number(text.replace(/[,\s]/g, ""));
+    return Number.isSafeInteger(total) ? [{ counter, total }] : [];
+  });
+}
+
+async function loadPrFileData(key, total) {
+  if (prFileData?.key === key && prFileData.total === total) {
+    return;
+  }
+  // A changed native count means GitHub has a newer diff, even on the same PR.
+  if (prFileData?.key === key) {
+    diffCache = null;
+  }
+  const pending = { key, total };
+  prFileData = pending;
+  try {
+    const text = await loadDiff(`https://github.com${key}.diff`);
+    const paths = parseUnifiedDiff(text).map((file) => (file.status === "deleted" ? file.oldPath : file.newPath));
+    // Truncated or unsupported diffs must never produce a misleading reduced count.
+    if (
+      prFileData === pending && reviewKey === key && paths.length === total &&
+      paths.every((path) => path && path.length <= MAX_PATH_LENGTH)
+    ) {
+      pending.paths = paths;
+    }
+  } catch {
+    // Keep GitHub's count when the diff is unavailable (including the size limit).
+  }
+  if (prFileData === pending && reviewKey === key) {
+    queueScan();
+  }
+}
+
+function renderFileCounts() {
+  if (!reviewKey) {
+    clearFileCounts();
+    return;
+  }
+  const counters = prFileCounters(reviewKey);
+  if (counters.length > 0) {
+    loadPrFileData(reviewKey, counters[0].total);
+  }
+  const paths = prFileData?.paths;
+  const hides = MODES.find((mode) => mode.id === currentMode())?.hides;
+  const hidden = paths && hides ? paths.filter((path) => isHiddenPath(path) === (hides === "test")).length : 0;
+  const keep = new Set();
+  for (const { counter, total } of counters) {
+    if (!hidden || prFileData.total !== total) {
+      continue;
+    }
+    keep.add(counter);
+    let record = fileCountBadges.get(counter);
+    if (!record) {
+      const container = counter.closest('[data-component="counter"]') ?? counter;
+      const badge = el("span", "quietest-file-count");
+      const number = el("span");
+      number.setAttribute("aria-hidden", "true");
+      const description = el("span", "quietest-file-count__description");
+      badge.append(number, description);
+      record = { container, badge, number, description, ariaHidden: container.getAttribute("aria-hidden") };
+      fileCountBadges.set(counter, record);
+    }
+    counter.classList.add("quietest-file-count--original");
+    record.container.setAttribute("aria-hidden", "true");
+    if (record.badge.previousElementSibling !== record.container) {
+      record.container.after(record.badge);
+    }
+    const visible = String(total - hidden);
+    const description = `${plural(total - hidden, "file")} to review, ${pluralFiles(hidden, hides)} hidden by Quietest (${total} total)`;
+    if (record.number.textContent !== visible) {
+      record.number.textContent = visible;
+    }
+    if (record.description.textContent !== description) {
+      record.description.textContent = description;
+      record.badge.title = description;
+    }
+  }
+  clearFileCounts(keep);
+}
+
+function isTestFile(file) {
+  return [file.newPath, file.oldPath].some((path) => path && path.length <= MAX_PATH_LENGTH && isHiddenPath(path));
+}
+
+function filesForMode(files, mode) {
+  if (mode === "implementation") {
+    return files.filter((file) => !isTestFile(file));
+  }
+  if (mode === "tests") {
+    return files.filter(isTestFile);
+  }
+  return files;
+}
+
+function closeTrueDiff() {
+  const panel = document.getElementById(TRUE_DIFF_ID);
+  if (panel) {
+    panel.remove();
+    document.documentElement.classList.remove("quietest-truediff-open");
+  }
+}
+
+function renderCode(line, side) {
+  const code = el("td", "qtd-code");
+  if (!line) {
+    code.classList.add("qtd-empty");
+    return code;
+  }
+  let position = 0;
+  for (const token of line.tokens) {
+    if (token.start > position) {
+      code.append(line.text.slice(position, token.start));
+    }
+    if (token.changed) {
+      code.append(el("span", side === "old" ? "qtd-tok-del" : "qtd-tok-add", token.text));
+    } else {
+      code.append(token.text);
+    }
+    position = token.end;
+  }
+  code.append(line.text.slice(position));
+  if (line.githubChanged) {
+    const real = line.tokens.some((token) => token.changed);
+    code.classList.add(real ? (side === "old" ? "qtd-del" : "qtd-add") : "qtd-quiet");
+    if (!real) {
+      code.title = "GitHub marks this line changed, but only whitespace or line breaks moved.";
+    }
+  }
+  return code;
+}
+
+function renderNumber(line) {
+  return el("td", "qtd-num", line ? String(line.number) : "");
+}
+
+function renderFileBody(file) {
+  if (file.binary) {
+    return el("p", "qtd-note", "Binary file. Nothing to compare.");
+  }
+  if (file.hunks.length === 0) {
+    return el("p", "qtd-note", file.status === "renamed" ? "Renamed without changes." : "No text changes.");
+  }
+  const table = el("table", "qtd-table");
+  const columns = el("colgroup");
+  for (const className of ["qtd-col-num", "qtd-col-code", "qtd-col-num", "qtd-col-code"]) {
+    columns.append(el("col", className));
+  }
+  table.append(columns);
+  const body = el("tbody");
+  for (const hunk of file.hunks) {
+    const headerRow = el("tr", "qtd-hunk");
+    const headerCell = el("td", "", hunk.exact ? hunk.header : `${hunk.header}  (too large for a token diff, showing GitHub's line diff)`);
+    headerCell.colSpan = 4;
+    headerRow.append(headerCell);
+    body.append(headerRow);
+    for (const row of hunk.rows) {
+      const tr = el("tr");
+      tr.append(renderNumber(row.old), renderCode(row.old, "old"), renderNumber(row.new), renderCode(row.new, "new"));
+      body.append(tr);
+    }
+  }
+  table.append(body);
+  return table;
+}
+
+function rowCount(file) {
+  return file.hunks.reduce((sum, hunk) => sum + hunk.rows.length + 1, 0);
+}
+
+function fileTitle(file) {
+  if (file.status === "renamed" && file.oldPath !== file.newPath) {
+    return `${file.oldPath} → ${file.newPath}`;
+  }
+  return file.status === "deleted" ? file.oldPath : file.newPath;
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function fileStat(file) {
+  if (file.formattingOnly) {
+    return `Formatting only · ${plural(file.githubChangedLines, "line")} GitHub marks changed`;
+  }
+  const labels = { added: "Added", deleted: "Deleted", renamed: "Renamed" };
+  const prefix = labels[file.status] ? `${labels[file.status]} · ` : "";
+  if (file.githubChangedLines === 0) {
+    return prefix.slice(0, -3);
+  }
+  const muted = file.formattingLines > 0 ? ` · ${plural(file.formattingLines, "formatting-only line")} muted` : "";
+  return `${prefix}${plural(file.realChangedLines, "changed line")}${muted}`;
+}
+
+function renderFile(file) {
+  const details = el("details", "qtd-file");
+  details.dataset.formattingOnly = String(file.formattingOnly);
+  const summary = el("summary", "qtd-file__header");
+  const link = el("a", "qtd-file__path", fileTitle(file));
+  link.href = "#";
+  link.title = "Jump to this file in GitHub's diff";
+  link.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const hash = await sha256Hex(file.status === "deleted" ? file.oldPath : file.newPath);
+    closeTrueDiff();
+    location.hash = `diff-${hash}`;
+  });
+  summary.append(link, el("span", "qtd-file__stat", fileStat(file)));
+  details.append(summary);
+
+  const lazy = file.formattingOnly || rowCount(file) > LAZY_ROWS;
+  if (lazy) {
+    details.addEventListener(
+      "toggle",
+      () => details.append(renderFileBody(file)),
+      { once: true },
+    );
+  } else {
+    details.open = true;
+    details.append(renderFileBody(file));
+  }
+  return details;
+}
+
+function modeSummary(mode, allFiles, shownFiles) {
+  const skipped = allFiles.length - shownFiles.length;
+  const hides = MODES.find((entry) => entry.id === mode).hides;
+  return hides && skipped > 0 ? `${pluralFiles(skipped, hides)} hidden by this view` : "";
+}
+
+function createTrueDiffPanel() {
+  const panel = el("div");
+  panel.id = TRUE_DIFF_ID;
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-label", "Quietest true diff");
+
+  const bar = el("div", "qtd-bar");
+  const title = el("div", "qtd-bar__title");
+  title.append(el("strong", "", "True diff"), el("span", "qtd-bar__summary", "Loading…"));
+  const quietLabel = el("label", "qtd-bar__option");
+  const quietBox = el("input");
+  quietBox.type = "checkbox";
+  quietBox.checked = true;
+  quietBox.addEventListener("change", () => panel.classList.toggle("qtd--show-formatting", !quietBox.checked));
+  quietLabel.append(quietBox, " Hide formatting-only files");
+  const close = el("button", "qtd-bar__close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close true diff");
+  close.addEventListener("click", closeTrueDiff);
+  bar.append(title, quietLabel, close);
+
+  panel.append(bar, el("div", "qtd-files"));
+  return panel;
+}
+
+async function openTrueDiff() {
+  closeTrueDiff();
+  const url = diffUrlFor(location.pathname);
+  if (!url) {
+    return;
+  }
+  const mode = currentMode();
+  const panel = createTrueDiffPanel();
+  document.body.append(panel);
+  document.documentElement.classList.add("quietest-truediff-open");
+  panel.querySelector(".qtd-bar__close").focus();
+  const summary = panel.querySelector(".qtd-bar__summary");
+  const list = panel.querySelector(".qtd-files");
+
+  let text;
+  try {
+    text = await loadDiff(url);
+  } catch (error) {
+    summary.textContent = `Could not load this diff from GitHub: ${error.message}`;
+    return;
+  }
+  if (!panel.isConnected) {
+    return;
+  }
+
+  const allFiles = parseUnifiedDiff(text);
+  const shown = filesForMode(allFiles, mode);
+  const diffed = [];
+  for (const [index, file] of shown.entries()) {
+    const result = trueDiffFile(file);
+    diffed.push(result);
+    list.append(renderFile(result));
+    if (index % 5 === 4) {
+      await new Promise((resolve) => setTimeout(resolve));
+      if (!panel.isConnected) {
+        return;
+      }
+    }
+  }
+
+  const formattingOnly = diffed.filter((file) => file.formattingOnly).length;
+  const githubLines = diffed.reduce((sum, file) => sum + file.githubChangedLines, 0);
+  const realLines = diffed.reduce((sum, file) => sum + file.realChangedLines, 0);
+  const parts = [
+    diffed.length === 1 ? "1 file" : `${diffed.length} files`,
+    `${realLines} of ${plural(githubLines, "changed line")} ${realLines === 1 ? "is a real change" : "are real changes"}`,
+  ];
+  if (formattingOnly > 0) {
+    parts.push(`${pluralFiles(formattingOnly, "formatting-only")}`);
+  }
+  const hidden = modeSummary(mode, allFiles, shown);
+  if (hidden) {
+    parts.push(hidden);
+  }
+  summary.textContent = parts.join(" · ");
+  if (diffed.length === 0) {
+    list.append(el("p", "qtd-note", "No files to show in this view."));
+  }
+}
+
+function setMuteFormatting(on) {
+  muteFormatting = on;
+  renderToggle();
+  queueScan();
+}
+
+function muteHint() {
+  if (!muteFormatting || !muteData) {
+    return "Greys lines that only move whitespace";
+  }
+  if (muteData.loading) {
+    return "Loading the diff…";
+  }
+  if (muteData.error) {
+    return muteData.error;
+  }
+  return `${plural(muteData.lineCount, "line")} muted`;
+}
+
+function renderMuteItem(root) {
+  const item = root.querySelector('[data-action="mute-formatting"]');
+  item.setAttribute("aria-checked", String(muteFormatting));
+  const hint = muteHint();
+  const hintEl = item.querySelector(".quietest-toggle__hint");
+  if (hintEl.textContent !== hint) {
+    hintEl.textContent = hint;
+  }
+}
+
+function createIntro() {
+  const turnOn = el("button", "quietest-intro__button quietest-intro__button--primary", "Turn on");
+  turnOn.type = "button";
+  turnOn.addEventListener("click", () => {
+    introSeen = true;
+    chrome.storage.sync.set({ muteFormattingByDefault: true, trueDiffIntroSeen: true });
+    setMuteFormatting(true);
+  });
+  const dismiss = el("button", "quietest-intro__button", "Not now");
+  dismiss.type = "button";
+  dismiss.addEventListener("click", () => {
+    introSeen = true;
+    chrome.storage.sync.set({ trueDiffIntroSeen: true });
+    renderToggle();
+  });
+  const actions = el("div", "quietest-intro__actions");
+  actions.append(turnOn, dismiss);
+
+  const intro = el("div", "quietest-intro");
+  intro.setAttribute("role", "dialog");
+  intro.setAttribute("aria-label", "New True Diff View");
+  intro.setAttribute("data-testid", "quietest-intro");
+  intro.append(
+    el("strong", "quietest-intro__title", "New: True Diff View by Quietest"),
+    el(
+      "p",
+      "quietest-intro__text",
+      "Grey out lines that only move whitespace or line breaks, right in this diff. Open true diff in this menu shows a side-by-side view. You can change this in Quietest's settings.",
+    ),
+    actions,
+  );
+  return intro;
+}
+
+function renderIntro(root) {
+  const intro = root.querySelector(".quietest-intro");
+  const wanted = !introSeen && !muteDefault;
+  if (wanted && !intro) {
+    root.querySelector(".quietest-toggle__button").before(createIntro());
+  } else if (!wanted && intro) {
+    intro.remove();
+  }
+}
+
+async function computeMuteData(url) {
+  const text = await loadDiff(url);
+  const files = parseUnifiedDiff(text);
+  const hashes = await Promise.all(
+    files.map((file) => sha256Hex(file.status === "deleted" ? file.oldPath : file.newPath)),
+  );
+  const anchors = new Set();
+  const formattingOnlyHashes = new Set();
+  for (const [index, file] of files.entries()) {
+    if (diffUrlFor(location.pathname) !== url) {
+      return null;
+    }
+    const diffed = trueDiffFile(file);
+    for (const anchor of mutedLineAnchors(diffed, hashes[index])) {
+      anchors.add(anchor);
+    }
+    if (diffed.formattingOnly) {
+      formattingOnlyHashes.add(hashes[index]);
+    }
+    if (index % 5 === 4) {
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  }
+  return { url, anchors, formattingOnlyHashes, lineCount: anchors.size };
+}
+
+async function loadMuteData(url) {
+  if (muteData?.url === url) {
+    return;
+  }
+  const pending = { url, loading: true };
+  muteData = pending;
+  renderToggle();
+  let result;
+  try {
+    result = await computeMuteData(url);
+  } catch (error) {
+    result = { url, error: error.message };
+  }
+  if (muteData !== pending) {
+    return;
+  }
+  muteData = result && diffUrlFor(location.pathname) === url ? result : null;
+  if (REVIEW_PATH.test(location.pathname)) {
+    renderToggle();
+  }
+  queueScan();
+}
+
+function clearMutes() {
+  applyMarks(MUTED_ATTR, new Set());
+  applyMarks(FORMATTING_ATTR, new Set());
+}
+
+function newUiMutedTargets(anchors) {
+  const targets = new Set();
+  for (const cell of document.querySelectorAll("[data-line-anchor]")) {
+    if (!anchors.has(cell.dataset.lineAnchor)) {
+      continue;
+    }
+    const row = cell.closest("tr");
+    if (!row) {
+      continue;
+    }
+    if (row.querySelectorAll('[data-diff-cell="text"]').length === 1) {
+      targets.add(row);
+    } else {
+      for (const sibling of row.children) {
+        if (sibling.dataset.diffSide === cell.dataset.diffSide) {
+          targets.add(sibling);
+        }
+      }
+    }
+  }
+  return targets;
+}
+
+function classicMutedTargets(anchors) {
+  const targets = new Set();
+  for (const cell of document.querySelectorAll('td.blob-num[id^="diff-"]')) {
+    if (!anchors.has(cell.id)) {
+      continue;
+    }
+    const row = cell.closest("tr");
+    if (!row) {
+      continue;
+    }
+    if (row.querySelectorAll(".blob-code").length === 1) {
+      targets.add(row);
+    } else {
+      targets.add(cell);
+      if (cell.nextElementSibling) {
+        targets.add(cell.nextElementSibling);
+      }
+    }
+  }
+  return targets;
+}
+
+function formattingOnlyLabels(hashes) {
+  const labels = new Set();
+  for (const hash of hashes) {
+    const file = document.getElementById(`diff-${hash}`);
+    const labelId = file?.getAttribute("aria-labelledby");
+    const label = labelId ? document.getElementById(labelId)?.parentElement : file?.querySelector(".file-header .file-info");
+    if (label) {
+      labels.add(label);
+    }
+  }
+  return labels;
+}
+
+function applyMutes() {
+  if (!muteFormatting || !muteData?.anchors) {
+    clearMutes();
+    return;
+  }
+  applyMarks(MUTED_ATTR, new Set([...newUiMutedTargets(muteData.anchors), ...classicMutedTargets(muteData.anchors)]));
+  applyMarks(FORMATTING_ATTR, formattingOnlyLabels(muteData.formattingOnlyHashes));
+}
+
+function clearReviewPage() {
   applyMarks(TEST_ATTR, new Set());
   applyMarks(IMPL_ATTR, new Set());
+  clearMutes();
+  closeTrueDiff();
   for (const button of document.querySelectorAll("[data-quietest-path-action]")) {
+    button.parentElement?.classList.remove(
+      "quietest-path-action-container",
+      "quietest-path-action-container--overlay",
+    );
     button.remove();
   }
   document.getElementById(TOGGLE_ID)?.remove();
+}
+
+function clearPage() {
+  clearReviewPage();
+  clearFileCounts();
 }
 
 function stopAfterExtensionUpdate() {
@@ -412,14 +1049,20 @@ async function scan() {
     return;
   }
   const pathname = location.pathname;
+  const pull = pathname.match(PR_PATH);
   const review = pathname.match(REVIEW_PATH);
-  const repo = review ? normalizeRepo(review[2]) : null;
-  syncReviewKey(review?.[1] ?? null);
+  const repo = pull ? normalizeRepo(pull[2]) : null;
+  syncReviewKey(pull?.[1] ?? null);
   if (!repo || settings.excludedRepos.includes(repo)) {
     clearPage();
     return;
   }
   syncRepoRules(repo);
+  renderFileCounts();
+  if (!review) {
+    clearReviewPage();
+    return;
+  }
   addPathActions(repo);
   const paths = candidatePaths(diffLinks());
   const unhashedPaths = paths.filter((path) => !hashByPath.has(path));
@@ -442,6 +1085,10 @@ async function scan() {
   applyMarks(IMPL_ATTR, implementation.marked);
   counts = { test: tests.count, implementation: implementation.count };
   renderToggle();
+  if (muteFormatting) {
+    loadMuteData(diffUrlFor(location.pathname));
+  }
+  applyMutes();
 }
 
 function queueScan() {
@@ -453,8 +1100,15 @@ function queueScan() {
 }
 
 async function refreshRules() {
-  settings = await loadSettings();
+  const [loaded, stored] = await Promise.all([
+    loadSettings(),
+    chrome.storage.sync.get("trueDiffIntroSeen"),
+  ]);
+  settings = loaded;
   rulesRepo = null;
+  muteDefault = settings.muteFormattingByDefault;
+  introSeen = stored.trueDiffIntroSeen === true;
+  hiddenByPath.clear();
   scanGeneration += 1;
   queueScan();
 }

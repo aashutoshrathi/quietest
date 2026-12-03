@@ -14,6 +14,7 @@ const excludedList = document.getElementById("excluded-repos");
 const addRepoForm = document.getElementById("add-repo");
 const repoInput = document.getElementById("new-repo");
 const addRepoError = document.getElementById("add-repo-error");
+const muteByDefaultInput = document.getElementById("mute-by-default");
 
 const REGEX_TIME_LIMIT_MS = 250;
 const SLOW_REGEX_SAMPLES = [..."abcdefghijklmnopqrstuvwxyz0123456789/._-"]
@@ -226,6 +227,8 @@ function render() {
   excludedList.replaceChildren(...settings.excludedRepos.map(repoItem));
   excludedList.hidden = settings.excludedRepos.length === 0;
 
+  muteByDefaultInput.checked = settings.muteFormattingByDefault;
+
   renderTestResult();
 }
 
@@ -284,6 +287,10 @@ addRepoForm.addEventListener("submit", (event) => {
 
 repoInput.addEventListener("input", () => {
   addRepoError.hidden = true;
+});
+
+muteByDefaultInput.addEventListener("change", () => {
+  save({ muteFormattingByDefault: muteByDefaultInput.checked });
 });
 
 testInput.addEventListener("input", renderTestResult);
@@ -457,9 +464,17 @@ loadSettings().then((loaded) => {
   render();
 });
 
-chrome.storage.onChanged.addListener(({ markedPaths }, area) => {
-  if (settings && area === "sync" && markedPaths) {
+chrome.storage.onChanged.addListener(({ markedPaths, muteFormattingByDefault }, area) => {
+  if (!settings || area !== "sync") {
+    return;
+  }
+  if (markedPaths) {
     settings.markedPaths = Array.isArray(markedPaths.newValue) ? markedPaths.newValue.filter(isValidMarkedPath) : [];
+  }
+  if (muteFormattingByDefault) {
+    settings.muteFormattingByDefault = muteFormattingByDefault.newValue === true;
+  }
+  if (markedPaths || muteFormattingByDefault) {
     render();
   }
 });
