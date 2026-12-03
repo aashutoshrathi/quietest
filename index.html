@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Quietest · Less noise. More signal.</title>
-    <meta name="description" content="Mute test files, mocks, and snapshots on GitHub pull requests. A free Chrome extension for a quieter code review.">
+    <meta name="description" content="Hide test files, see filtered file counts, and mute formatting changes on GitHub pull requests with Quietest, a free Chrome extension.">
     <meta name="theme-color" content="#0b100e">
     <link rel="canonical" href="https://quietest.aashutosh.dev/">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Quietest · Less noise. More signal.">
-    <meta property="og:description" content="The quietest diff: tests muted until you ask. A free Chrome extension for GitHub pull requests.">
+    <meta property="og:description" content="Filter test files and mute formatting changes with Quietest, a free Chrome extension for GitHub pull requests.">
     <meta property="og:url" content="https://quietest.aashutosh.dev/">
     <meta property="og:image" content="https://quietest.aashutosh.dev/docs/og.png">
     <meta name="twitter:card" content="summary_large_image">
@@ -27,6 +27,7 @@
         </a>
         <nav aria-label="Main navigation">
           <a class="nav-detail" href="#demo">Demo</a>
+          <a class="nav-detail" href="#whats-new">What’s new</a>
           <a class="nav-detail" href="https://github.com/aashutoshrathi/quietest#readme">Docs</a>
           <a class="github-link" href="https://github.com/aashutoshrathi/quietest" aria-label="Star Quietest on GitHub"><img src="assets/icons/github.svg" width="16" height="16" alt=""> Star<span class="github-label">on GitHub</span></a>
           <a class="nav-cta" href="#get-started">Get started <span aria-hidden="true">↓</span></a>
@@ -36,10 +37,10 @@
       <main id="main">
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <a class="eyebrow release-link" href="https://github.com/aashutoshrathi/quietest/releases/latest"><span class="status-dot" aria-hidden="true"></span> LATEST RELEASE · SEE WHAT’S NEW <span aria-hidden="true">↗</span></a>
+            <a class="eyebrow release-link" href="#whats-new"><span class="status-dot" aria-hidden="true"></span> SEE WHAT’S NEW <span aria-hidden="true">↓</span></a>
             <h1 id="hero-title">Less noise.<br><span>More signal.</span></h1>
-            <p class="hero-description">Your next great code review starts with a quieter diff.</p>
-            <p class="hero-detail">Mute tests, mocks, and snapshots on GitHub. Focus on the implementation, then bring the tests back when you’re ready.</p>
+            <p class="hero-description">See what changed in your GitHub pull request.</p>
+            <p class="hero-detail">Hide test files, mocks, and snapshots, or mute formatting changes. Switch to tests whenever you’re ready to review them.</p>
             <div class="hero-actions">
               <a class="button button-primary" href="#get-started">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="4"/><path d="M12 8h8.6M8.5 14 4.2 6.5M14 15.5 9.7 21"/></svg>
@@ -115,6 +116,53 @@
           <article><span class="feature-symbol" aria-hidden="true">⌁</span><h2>Find your focus.</h2><p>Tests, mocks, fixtures, snapshots. Out of the way in the diff and the file tree.</p></article>
           <article><span class="feature-symbol" aria-hidden="true">⇄</span><h2>Change your view.</h2><p>Implementation, tests, or everything. One click, whenever you need it.</p></article>
           <article><span class="feature-symbol" aria-hidden="true">⌘</span><h2>Make it yours.</h2><p>Add custom rules, exclude repositories, and sync settings with Chrome.</p></article>
+        </section>
+
+        <section class="release-features" id="whats-new" aria-labelledby="release-title">
+          <div class="section-intro">
+            <p class="eyebrow">V2.0.0</p>
+            <h2 id="release-title">What’s new in Quietest</h2>
+            <p>Size up a review before opening the diff and see which edits changed the code.</p>
+          </div>
+          <div class="feature-gallery">
+            <article class="feature-card">
+              <div class="feature-copy">
+                <h3>See your filtered file count</h3>
+                <p>The <strong>Files changed</strong> tab shows how many files are left to review, right from the PR conversation. Hover over the count to see how many files Quietest hid.</p>
+              </div>
+              <a class="feature-shot" href="docs/filtered-file-count.png" aria-label="Enlarge the filtered file count screenshot">
+                <img src="docs/filtered-file-count.png" width="1280" height="562" loading="lazy" decoding="async" alt="The Files changed tab shows the original count of 6 crossed out and a filtered count of 2.">
+              </a>
+            </article>
+            <article class="feature-card">
+              <div class="feature-copy">
+                <h3>Review the True diff</h3>
+                <p>Choose <strong>Open true diff</strong> to see changed tokens side by side. The view ignores whitespace and line breaks, and hides formatting-only files by default.</p>
+              </div>
+              <a class="feature-shot" href="docs/true-diff.png" aria-label="Enlarge the True diff screenshot">
+                <img src="docs/true-diff.png" width="1280" height="584" loading="lazy" decoding="async" alt="The side-by-side True diff highlights a tax rate changing from 0.05 to 0.07 while the wrapped return statement stays muted.">
+              </a>
+            </article>
+            <article class="feature-card">
+              <div class="feature-copy">
+                <h3>Mute formatting in GitHub</h3>
+                <p><strong>Mute formatting changes</strong> greys out formatting-only lines in GitHub’s diff and labels files that only changed formatting. Enable it on every PR in Quietest settings.</p>
+              </div>
+              <a class="feature-shot" href="docs/mute-formatting.png" aria-label="Enlarge the formatting changes screenshot">
+                <img src="docs/mute-formatting.png" width="1280" height="716" loading="lazy" decoding="async" alt="GitHub’s diff keeps the tax rate edit red and green, greys out line wrapping, and labels the receipt file Formatting only.">
+              </a>
+            </article>
+            <article class="feature-card">
+              <div class="feature-copy">
+                <h3>Mark files and folders as tests</h3>
+                <p>Hover over a path in the PR file tree and click the flask with a plus. Quietest treats it as a test for that repository. Manage these rules under <strong>Added as tests</strong> in settings.</p>
+              </div>
+              <a class="feature-shot" href="docs/add-as-test.png" aria-label="Enlarge the file tree screenshot">
+                <img src="docs/add-as-test.png" width="786" height="444" loading="lazy" decoding="async" alt="A green flask with a plus appears next to changelog.html in the pull request file tree.">
+              </a>
+            </article>
+          </div>
+          <a class="release-notes" href="https://github.com/aashutoshrathi/quietest/releases/tag/v2.0.0">Read the v2.0.0 release notes <span aria-hidden="true">↗</span></a>
         </section>
 
         <section class="getting-started" id="get-started" aria-labelledby="start-title">
