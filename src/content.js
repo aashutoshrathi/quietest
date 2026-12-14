@@ -140,6 +140,7 @@ function addPathActions(repo) {
     }
     const actionListContent = item.querySelector(":scope > .ActionList-content");
     const row =
+      item.querySelector(":scope > .PRIVATE_TreeView-item-container > .PRIVATE_TreeView-item-content") ??
       item.querySelector(":scope > .PRIVATE_TreeView-item-container") ??
       (actionListContent ? item : item.querySelector(":scope > div"));
     if (!row) {
