@@ -3,16 +3,18 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Quietest · Less noise. More signal.</title>
-    <meta name="description" content="Hide test files, see filtered file counts, and mute formatting changes on GitHub pull requests with Quietest, a free Chrome extension.">
+    <title>Quietest — Hide test files &amp; mute formatting in GitHub PRs</title>
+    <meta name="description" content="Hide test files, mocks, and snapshots, mute formatting changes, and see your filtered file count and a formatting-aware true diff on GitHub pull requests with Quietest, a free Chrome extension.">
     <meta name="theme-color" content="#0b100e">
     <link rel="canonical" href="https://quietest.aashutosh.dev/">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Quietest · Less noise. More signal.">
-    <meta property="og:description" content="Filter test files and mute formatting changes with Quietest, a free Chrome extension for GitHub pull requests.">
+    <meta property="og:title" content="Quietest — Hide test files &amp; mute formatting in GitHub PRs">
+    <meta property="og:description" content="Hide tests, mocks, and snapshots, mute formatting-only changes, and see your real file count before you open the diff. Free Chrome extension, no account.">
     <meta property="og:url" content="https://quietest.aashutosh.dev/">
     <meta property="og:image" content="https://quietest.aashutosh.dev/docs/og.png">
     <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Quietest — Hide test files &amp; mute formatting in GitHub PRs">
+    <meta name="twitter:description" content="Hide tests, mocks, and snapshots, mute formatting-only changes, and see your real file count before you open the diff. Free Chrome extension, no account.">
     <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
     <link rel="stylesheet" href="assets/landing.css">
     <script src="assets/landing.js" defer></script>
@@ -30,29 +32,28 @@
           <a href="#whats-new">What’s new</a>
           <a href="https://github.com/aashutoshrathi/quietest#readme">Docs</a>
           <a class="github-link" href="https://github.com/aashutoshrathi/quietest"><img src="assets/icons/github.svg" width="16" height="16" alt=""> Star on GitHub</a>
-          <a class="nav-cta" href="#get-started">Get started <span aria-hidden="true">↓</span></a>
+          <a class="nav-cta" href="https://chromewebstore.google.com/detail/jdnknkmpcknkhnelmoofpmdkjijkfmad">Add to Chrome <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
 
       <main id="main" tabindex="-1">
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <a class="eyebrow release-link" href="#whats-new"><span class="status-dot" aria-hidden="true"></span> SEE WHAT’S NEW <span aria-hidden="true">↓</span></a>
-            <h1 id="hero-title">Less noise.<br><span>More signal.</span></h1>
-            <p class="hero-description">See what changed in your GitHub pull request.</p>
-            <p class="hero-detail">Hide test files, mocks, and snapshots, or mute formatting changes. Switch to tests whenever you’re ready to review them.</p>
+            <a class="eyebrow release-link" href="#whats-new"><span class="status-dot" aria-hidden="true"></span> Less noise. More signal.</a>
+            <h1 id="hero-title">Review the code.<br><span>Skip the test noise.</span></h1>
+            <p class="hero-description">Since AI coding tools, pull requests got big — much of each diff is tests, mocks, fixtures, and snapshots.</p>
+            <p class="hero-detail">Quietest is a free Chrome extension that hides tests, mocks, and snapshots in GitHub pull requests, mutes formatting-only changes, and shows your real file count before you open the diff. Tests are always one click away.</p>
             <div class="hero-actions">
-              <a class="button button-primary" href="#get-started">
+              <a class="button button-primary" href="https://chromewebstore.google.com/detail/jdnknkmpcknkhnelmoofpmdkjijkfmad">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="4"/><path d="M12 8h8.6M8.5 14 4.2 6.5M14 15.5 9.7 21"/></svg>
-                Get started <span aria-hidden="true">↓</span>
+                Add to Chrome — it’s free <span aria-hidden="true">↗</span>
               </a>
-              <a class="button button-secondary" href="https://github.com/aashutoshrathi/quietest/releases/latest/download/quietest.zip">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg>
-                Download ZIP
+              <a class="button button-secondary" href="#demo">
+                Try the live demo <span aria-hidden="true">↓</span>
               </a>
             </div>
-            <p class="hero-note">Free Chrome extension <span aria-hidden="true">·</span> No account required</p>
-            <div class="hero-links"><a href="#demo">Try the live demo <span aria-hidden="true">↓</span></a><a href="#manual-install">ZIP installation guide <span aria-hidden="true">↓</span></a></div>
+            <p class="hero-note">No account <span aria-hidden="true">·</span> No analytics <span aria-hidden="true">·</span> Works on private repos <span aria-hidden="true">·</span> Open source</p>
+            <div class="hero-links"><a href="https://github.com/aashutoshrathi/quietest/releases/latest/download/quietest.zip">Prefer a manual install? Download ZIP <span aria-hidden="true">↓</span></a><a href="#manual-install">ZIP installation guide <span aria-hidden="true">↓</span></a></div>
           </div>
 
           <section class="demo-wrap" id="demo" aria-labelledby="demo-title" data-testid="DiffDemo">
@@ -117,12 +118,12 @@
         <section class="benefits" aria-label="Why Quietest">
           <article><span class="feature-symbol" aria-hidden="true">⌁</span><h2>Find your focus.</h2><p>Tests, mocks, fixtures, snapshots. Out of the way in the diff and the file tree.</p></article>
           <article><span class="feature-symbol" aria-hidden="true">⇄</span><h2>Change your view.</h2><p>Implementation, tests, or everything. One click, whenever you need it.</p></article>
-          <article><span class="feature-symbol" aria-hidden="true">⌘</span><h2>Make it yours.</h2><p>Add custom rules, exclude repositories, and sync settings with Chrome.</p></article>
+          <article><span class="feature-symbol" aria-hidden="true">⌘</span><h2>Make it yours.</h2><p>Add custom regex rules — or describe files in plain English and let Chrome’s on-device AI (Gemini Nano) write the rule for you. Nothing you type leaves your computer. Exclude repositories and sync settings with Chrome.</p></article>
         </section>
 
         <section class="release-features" id="whats-new" aria-labelledby="release-title">
           <div class="section-intro">
-            <p class="eyebrow">V2.0.0</p>
+            <p class="eyebrow">WHAT’S NEW</p>
             <h2 id="release-title">What’s new in Quietest</h2>
             <p>Size up a review before opening the diff and see which edits changed the code.</p>
           </div>
@@ -168,7 +169,7 @@
               </a>
             </article>
           </div>
-          <a class="release-notes" href="https://github.com/aashutoshrathi/quietest/releases/tag/v2.0.0">Read the v2.0.0 release notes <span aria-hidden="true">↗</span></a>
+          <a class="release-notes" href="https://github.com/aashutoshrathi/quietest/releases/latest">Read the latest release notes <span aria-hidden="true">↗</span></a>
         </section>
 
         <section class="getting-started" id="get-started" aria-labelledby="start-title">
@@ -205,7 +206,7 @@
 
         <section class="closing" aria-labelledby="closing-title">
           <div><p class="eyebrow">YOUR CODE STAYS YOUR CODE.</p><h2 id="closing-title">Quiet by design.<br>Private by default.</h2><p>No analytics. No tracking. Filtering happens in your browser.<br>The source is right there if you want to take a look.</p></div>
-          <a class="button button-primary" href="#get-started">Start your next review <span aria-hidden="true">↑</span></a>
+          <a class="button button-primary" href="https://chromewebstore.google.com/detail/jdnknkmpcknkhnelmoofpmdkjijkfmad">Add to Chrome — it’s free <span aria-hidden="true">↗</span></a>
         </section>
 
         <section class="community" aria-labelledby="community-title">
