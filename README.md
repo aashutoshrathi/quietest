@@ -2,6 +2,8 @@
 
 A Chrome extension that hides test files on GitHub pull requests, so you can review the real code. _The quietest diff: tests muted until you ask._
 
+**Website: [quietest.aashutosh.dev](https://quietest.aashutosh.dev/)**
+
 | Show implementation (default) | Show tests | Show both |
 |---|---|---|
 | ![Quietest button with tests hidden](docs/tests-hidden.png) | ![Quietest button showing only tests](docs/tests-only.png) | ![Quietest button with tests shown](docs/tests-shown.png) |
