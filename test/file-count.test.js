@@ -45,7 +45,7 @@ class Node {
 }
 
 const diff = (...paths) => paths.map((file) => `diff --git a/${file} b/${file}\n`).join("");
-const source = ["rules.js", "truediff.js", "content.js"]
+const source = ["rules.js", "truediff.js", "review-prompt.js", "content.js"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../src", file), "utf8")).join("\n");
 
 async function setup({ total = "3", modern = false, excludedRepos = [], response = diff("src/app.js", "test/app.js", "src/app.test.js") } = {}) {
@@ -93,7 +93,11 @@ async function setup({ total = "3", modern = false, excludedRepos = [], response
           }
         },
       },
-      storage: { sync: { get: async () => stored }, onChanged: { addListener() {} } },
+      storage: {
+        sync: { get: async () => stored, set: async () => {} },
+        local: { get: async () => ({}), set: async () => {} },
+        onChanged: { addListener() {} },
+      },
     },
   });
   const api = vm.runInContext(`${source}

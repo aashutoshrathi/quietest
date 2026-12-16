@@ -68,7 +68,12 @@
                 Quietest saves your settings: which built-in rules are turned on, the
                 regex rules you add, and the repositories you exclude. They are saved with
                 Chrome's storage, so Chrome can sync them across your own devices when
-                Chrome sync is on. Quietest never sends them anywhere else.
+                Chrome sync is on. Quietest never sends them anywhere else. It also
+                saves, on this device only, a count of pull requests where it hid test
+                files and the most recent of those pull requests, so it can ask for a
+                Chrome Web Store review once and not count the same pull request twice;
+                whether that request has been shown syncs with your settings, and the
+                count is cleared once it has.
               </p>
             </section>
 

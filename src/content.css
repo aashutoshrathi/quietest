@@ -163,7 +163,8 @@ html[data-quietest-mode="tests"] [data-quietest-impl] {
 }
 
 .quietest-toggle--open .quietest-toggle__button::after,
-#quietest-toggle:has(.quietest-intro) .quietest-toggle__button::after {
+#quietest-toggle:has(.quietest-intro) .quietest-toggle__button::after,
+#quietest-toggle:has(.quietest-review-prompt) .quietest-toggle__button::after {
   display: none;
 }
 
@@ -539,7 +540,9 @@ html.quietest-truediff-open {
 }
 
 .quietest-toggle--open .quietest-intro,
-html.quietest-truediff-open .quietest-intro {
+html.quietest-truediff-open .quietest-intro,
+.quietest-toggle--open .quietest-review-prompt,
+html.quietest-truediff-open .quietest-review-prompt {
   display: none;
 }
 
@@ -578,4 +581,10 @@ html.quietest-truediff-open .quietest-intro {
 .quietest-intro__button:hover,
 .quietest-intro__button:focus-visible {
   filter: brightness(0.95);
+}
+
+a.quietest-intro__button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }

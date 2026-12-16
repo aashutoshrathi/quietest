@@ -38,6 +38,7 @@
       "js": [
         "src/rules.js",
         "src/truediff.js",
+        "src/review-prompt.js",
         "src/content.js"
       ],
       "css": [
