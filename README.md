@@ -2,8 +2,6 @@
 
 A Chrome extension that hides test files on GitHub pull requests, so you can review the real code. _The quietest diff: tests muted until you ask._
 
-**Website: [quietest.aashutosh.dev](https://quietest.aashutosh.dev/)**
-
 | Show implementation (default) | Show tests | Show both |
 |---|---|---|
 | ![Quietest button with tests hidden](docs/tests-hidden.png) | ![Quietest button showing only tests](docs/tests-only.png) | ![Quietest button with tests shown](docs/tests-shown.png) |
@@ -123,3 +121,8 @@ The store upload runs in the `chrome-web-store` environment and needs:
 #### Fonts
 
 The settings page uses GitHub's [Mona Sans](https://github.com/github/mona-sans) and [Monaspace Neon](https://github.com/githubnext/monaspace), both under the SIL Open Font License. The font files in `options/fonts/` are the original, unmodified releases, with their licenses next to them.
+
+## More PR-review tools
+
+- [PruneR](https://github.com/aashutoshrathi/PruneR) — Hide test files in PR diffs and bot PRs on the PR page.
+- [Pick-a-Cherry](https://github.com/aashutoshrathi/Pick-a-Cherry) — Copy the `git cherry-pick` command for any commit on GitHub or GitLab in one click.
