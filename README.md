@@ -123,3 +123,8 @@ The store upload runs in the `chrome-web-store` environment and needs:
 #### Fonts
 
 The settings page uses GitHub's [Mona Sans](https://github.com/github/mona-sans) and [Monaspace Neon](https://github.com/githubnext/monaspace), both under the SIL Open Font License. The font files in `options/fonts/` are the original, unmodified releases, with their licenses next to them.
+
+## More PR-review tools
+
+- [PruneR](https://github.com/aashutoshrathi/PruneR) — Hide test files in PR diffs and bot PRs on the PR page.
+- [Pick-a-Cherry](https://github.com/aashutoshrathi/Pick-a-Cherry) — Copy the `git cherry-pick` command for any commit on GitHub or GitLab in one click.
