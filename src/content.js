@@ -32,6 +32,9 @@ let muteFormatting = false;
 let muteDefault;
 let muteData = null;
 let introSeen;
+let reviewPromptState = null;
+let reviewPromptDone = true;
+let reviewPromptVisible = false;
 
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -415,6 +418,7 @@ function renderToggle() {
 
   renderMuteItem(root);
   renderIntro(root);
+  renderReviewPrompt(root);
 }
 
 // ---- True diff viewer ----
@@ -868,13 +872,96 @@ function createIntro() {
 }
 
 function renderIntro(root) {
-  const intro = root.querySelector(".quietest-intro");
+  const intro = root.querySelector(".quietest-intro:not(.quietest-review-prompt)");
   const wanted = !introSeen && !muteDefault;
   if (wanted && !intro) {
     root.querySelector(".quietest-toggle__button").before(createIntro());
   } else if (!wanted && intro) {
     intro.remove();
   }
+}
+
+// ---- One-time review prompt ----
+// Counting state lives in chrome.storage.local (recent PR keys can name
+// private repos, so they never sync); only the shown flag syncs, so the
+// prompt appears once across devices. See src/review-prompt.js.
+
+function persistReviewPromptDone() {
+  reviewPromptDone = true;
+  reviewPromptState = { count: 0, recentPrKeys: [] };
+  chrome.storage.sync.set({ reviewPromptDone: true });
+  chrome.storage.local.set({ reviewPromptState });
+}
+
+function closeReviewPrompt() {
+  reviewPromptVisible = false;
+  document.querySelector(".quietest-review-prompt")?.remove();
+}
+
+function createReviewPrompt() {
+  const review = el("a", "quietest-intro__button quietest-intro__button--primary", "Write a review");
+  review.href = REVIEW_PROMPT_URL;
+  review.target = "_blank";
+  review.rel = "noopener noreferrer";
+  review.addEventListener("click", closeReviewPrompt);
+  const dismiss = el("button", "quietest-intro__button", "Not now");
+  dismiss.type = "button";
+  dismiss.addEventListener("click", closeReviewPrompt);
+  const actions = el("div", "quietest-intro__actions");
+  actions.append(review, dismiss);
+
+  const prompt = el("div", "quietest-intro quietest-review-prompt");
+  prompt.setAttribute("role", "dialog");
+  prompt.setAttribute("aria-label", "Review Quietest");
+  prompt.setAttribute("data-testid", "quietest-review-prompt");
+  prompt.append(
+    el(
+      "p",
+      "quietest-intro__text",
+      `Quietest hid tests on ${REVIEW_PROMPT_THRESHOLD} pull requests — a Chrome Web Store review helps other reviewers find it.`,
+    ),
+    actions,
+  );
+  return prompt;
+}
+
+function renderReviewPrompt(root) {
+  const prompt = root.querySelector(".quietest-review-prompt");
+  if (reviewPromptVisible) {
+    if (!prompt) {
+      root.querySelector(".quietest-toggle__button").before(createReviewPrompt());
+    }
+    return;
+  }
+  // Never stack two popovers: the true-diff intro goes first, and the
+  // review prompt waits for a later scan once it has been dealt with.
+  const introWanted = !introSeen && !muteDefault;
+  const eligible =
+    !introWanted &&
+    !reviewPromptDone &&
+    reviewPromptState !== null &&
+    reviewPromptState.count >= REVIEW_PROMPT_THRESHOLD;
+  if (!eligible) {
+    prompt?.remove();
+    return;
+  }
+  reviewPromptVisible = true;
+  // Mark done as it is shown, not when acted on: shown once, never nagged,
+  // even if the user just navigates away.
+  persistReviewPromptDone();
+  root.querySelector(".quietest-toggle__button").before(createReviewPrompt());
+}
+
+function maybeCountReviewPrompt(prKey) {
+  if (reviewPromptDone || reviewPromptState === null || currentMode() !== "implementation") {
+    return;
+  }
+  const { state, counted } = recordReviewPromptPr(reviewPromptState, prKey);
+  if (!counted) {
+    return;
+  }
+  reviewPromptState = state;
+  chrome.storage.local.set({ reviewPromptState: state });
 }
 
 async function computeMuteData(url) {
@@ -999,6 +1086,7 @@ function applyMutes() {
 }
 
 function clearReviewPage() {
+  reviewPromptVisible = false;
   applyMarks(TEST_ATTR, new Set());
   applyMarks(IMPL_ATTR, new Set());
   clearMutes();
@@ -1085,6 +1173,9 @@ async function scan() {
   applyMarks(TEST_ATTR, tests.marked);
   applyMarks(IMPL_ATTR, implementation.marked);
   counts = { test: tests.count, implementation: implementation.count };
+  if (counts.test > 0) {
+    maybeCountReviewPrompt(review[1]);
+  }
   renderToggle();
   if (muteFormatting) {
     loadMuteData(diffUrlFor(location.pathname));
@@ -1101,14 +1192,17 @@ function queueScan() {
 }
 
 async function refreshRules() {
-  const [loaded, stored] = await Promise.all([
+  const [loaded, stored, local] = await Promise.all([
     loadSettings(),
-    chrome.storage.sync.get("trueDiffIntroSeen"),
+    chrome.storage.sync.get(["trueDiffIntroSeen", "reviewPromptDone"]),
+    chrome.storage.local.get("reviewPromptState"),
   ]);
   settings = loaded;
   rulesRepo = null;
   muteDefault = settings.muteFormattingByDefault;
   introSeen = stored.trueDiffIntroSeen === true;
+  reviewPromptDone = stored.reviewPromptDone === true;
+  reviewPromptState = normalizeReviewPromptState(local.reviewPromptState);
   hiddenByPath.clear();
   scanGeneration += 1;
   queueScan();
