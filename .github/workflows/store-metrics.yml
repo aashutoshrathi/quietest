@@ -1,0 +1,43 @@
+name: Store metrics
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    # Same environment as publish.yml's publish job, so the existing
+    # CWS_CLIENT_ID / CWS_CLIENT_SECRET / CWS_REFRESH_TOKEN secrets apply.
+    environment: chrome-web-store
+    env:
+      CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+      CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+      CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+      CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+      CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build weekly funnel report
+        run: node scripts/cws-weekly-report.mjs
+      - name: Post to the standing metrics issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Quietest weekly store metrics"
+          num=$(gh issue list --search "in:title \"$title\"" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$num" ]; then
+            gh issue create --title "$title" --body-file cws-weekly-report.md
+          else
+            gh issue comment "$num" --body-file cws-weekly-report.md
+          fi
