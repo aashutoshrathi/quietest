@@ -51,6 +51,11 @@ const latest = (rows, metric) => {
     (a.date.year - b.date.year) || (a.date.month - b.date.month) || (a.date.day - b.date.day));
   return Number(sorted.at(-1)?.metricValues?.find((v) => v.metric === metric)?.value ?? 0);
 };
+const latestDay = (rows) => {
+  const key = (r) => `${r.date.year}-${r.date.month}-${r.date.day}`;
+  const max = rows.reduce((m, r) => (key(r) > m ? key(r) : m), "");
+  return rows.filter((r) => key(r) === max);
+};
 const byDimension = (rows, metric) => {
   const m = new Map();
   for (const r of rows) {
@@ -74,9 +79,9 @@ export function render({ from, to, cur, prev, utm, versions }) {
     "",
     `**Net installs:** ${installs - uninstalls} · **Uninstall rate:** ${installs ? Math.round((uninstalls / installs) * 100) : 0}% of installs`,
     "",
-    `**Installs by UTM source:** ${byDimension(utm, "installs").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
+    `**Page views by UTM source:** ${byDimension(utm, "page-views").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
     "",
-    `**7-day users by version:** ${byDimension(versions, "users-7d").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
+    `**7-day users by version:** ${byDimension(latestDay(versions), "users-7d").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
     "",
     `_Store-side aggregates only; impressions include direct listing visits, so don't read them as pure discovery._`,
   ];
@@ -94,8 +99,8 @@ if (process.argv.includes("--mock")) {
   const prev = [row(5, { impressions: 30, "page-views": 20, installs: 4, uninstalls: 1, "users-7d": 27 })];
   console.log(render({
     from: new Date("2026-12-12T00:00:00Z"), to: new Date("2026-12-18T00:00:00Z"), cur, prev,
-    utm: [row(12, { installs: 9 }, "landing"), row(12, { installs: 5 }, "(none)")],
-    versions: [row(13, { "users-7d": 34 }, "2.0.1")],
+    utm: [row(12, { "page-views": 9 }, "landing"), row(12, { "page-views": 5 }, "(none)")],
+    versions: [row(12, { "users-7d": 30 }, "2.0.1"), row(13, { "users-7d": 34 }, "2.0.1"), row(13, { "users-7d": 2 }, "2.0.2")],
   }));
 } else {
   for (const k of ["CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN", "CWS_PUBLISHER_ID", "CWS_EXTENSION_ID"])
@@ -108,8 +113,8 @@ if (process.argv.includes("--mock")) {
   const [cur, prev, utm, versions] = await Promise.all([
     query(token, { from, to }),
     query(token, { from: prevFrom, to: prevTo }),
-    query(token, { from, to, metrics: ["installs"], dimension: "utm-source" }),
-    query(token, { from: to, to, metrics: ["users-7d"], dimension: "app-version" }),
+    query(token, { from, to, metrics: ["page-views"], dimension: "utm-source" }),
+    query(token, { from, to, metrics: ["users-7d"], dimension: "app-version" }),
   ]);
   const md = render({ from, to, cur, prev, utm, versions });
   console.log(md);
