@@ -4,7 +4,7 @@
 //               CWS_PUBLISHER_ID (new repo variable), CWS_EXTENSION_ID (existing var).
 import { appendFileSync, writeFileSync } from "node:fs";
 
-const METRICS = ["impressions", "page-views", "installs", "uninstalls", "users-7d"];
+const METRICS = ["impressions", "page-views", "installs", "installs-7d", "uninstalls", "users-7d"];
 const DAY = 86400000;
 const fmt = (d) => ({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() });
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -66,7 +66,7 @@ const byDimension = (rows, metric) => {
 };
 const delta = (now, prev) => (prev === 0 ? "—" : `${now >= prev ? "+" : ""}${Math.round(((now - prev) / prev) * 100)}% vs prior week`);
 
-export function render({ from, to, cur, prev, utm, versions }) {
+export function render({ from, to, cur, prev, utm, versions, installTypes = [], installSources = [] }) {
   const installs = sum(cur, "installs"), uninstalls = sum(cur, "uninstalls");
   const lines = [
     `## Quietest store metrics — ${iso(from)} to ${iso(to)}`,
@@ -79,6 +79,9 @@ export function render({ from, to, cur, prev, utm, versions }) {
     "",
     `**Net installs:** ${installs - uninstalls} · **Uninstall rate:** ${installs ? Math.round((uninstalls / installs) * 100) : 0}% of installs`,
     "",
+    `**Installs cross-check:** daily installs sum to ${installs}; installs-7d on the latest day is ${latest(cur, "installs-7d")} (these should roughly agree)`,
+    `**Installs by type:** ${byDimension(installTypes, "installs").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
+    `**Installs by source:** ${byDimension(installSources, "installs").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
     `**Page views by UTM source:** ${byDimension(utm, "page-views").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
     "",
     `**7-day users by version:** ${byDimension(latestDay(versions), "users-7d").map(([k, v]) => `${k} ${v}`).join(" · ") || "no data"}`,
@@ -94,13 +97,15 @@ if (process.argv.includes("--mock")) {
     dimensionValues: dim ? [dim] : [],
     metricValues: Object.entries(vals).map(([metric, value]) => ({ metric, value: String(value) })),
   });
-  const cur = [row(12, { impressions: 40, "page-views": 25, installs: 6, uninstalls: 1, "users-7d": 30 }),
-               row(13, { impressions: 55, "page-views": 31, installs: 8, uninstalls: 0, "users-7d": 34 })];
+  const cur = [row(12, { impressions: 40, "page-views": 25, installs: 6, "installs-7d": 11, uninstalls: 1, "users-7d": 30 }),
+               row(13, { impressions: 55, "page-views": 31, installs: 8, "installs-7d": 14, uninstalls: 0, "users-7d": 34 })];
   const prev = [row(5, { impressions: 30, "page-views": 20, installs: 4, uninstalls: 1, "users-7d": 27 })];
   console.log(render({
     from: new Date("2026-12-12T00:00:00Z"), to: new Date("2026-12-18T00:00:00Z"), cur, prev,
     utm: [row(12, { "page-views": 9 }, "landing"), row(12, { "page-views": 5 }, "(none)")],
     versions: [row(12, { "users-7d": 30 }, "2.0.1"), row(13, { "users-7d": 34 }, "2.0.1"), row(13, { "users-7d": 2 }, "2.0.2")],
+    installTypes: [row(12, { installs: 10 }, "webstore"), row(13, { installs: 4 }, "other")],
+    installSources: [row(12, { installs: 14 }, "store")],
   }));
 } else {
   for (const k of ["CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN", "CWS_PUBLISHER_ID", "CWS_EXTENSION_ID"])
@@ -110,13 +115,15 @@ if (process.argv.includes("--mock")) {
   const from = new Date(to - 6 * DAY);         // trailing 7 days
   const prevTo = new Date(from - DAY), prevFrom = new Date(prevTo - 6 * DAY);
   const token = await accessToken();
-  const [cur, prev, utm, versions] = await Promise.all([
+  const [cur, prev, utm, versions, installTypes, installSources] = await Promise.all([
     query(token, { from, to }),
     query(token, { from: prevFrom, to: prevTo }),
     query(token, { from, to, metrics: ["page-views"], dimension: "utm-source" }),
     query(token, { from, to, metrics: ["users-7d"], dimension: "app-version" }),
+    query(token, { from, to, metrics: ["installs"], dimension: "install-type" }),
+    query(token, { from, to, metrics: ["installs"], dimension: "install-source" }),
   ]);
-  const md = render({ from, to, cur, prev, utm, versions });
+  const md = render({ from, to, cur, prev, utm, versions, installTypes, installSources });
   console.log(md);
   writeFileSync("cws-weekly-report.md", md + "\n");
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
